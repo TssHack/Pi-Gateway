@@ -24,14 +24,11 @@ import {
   Search,
   Smartphone,
   Cable,
-  Network,
   SlidersHorizontal,
   LockKeyhole,
-  Clock3,
   Menu,
   Check,
   Trash2,
-  ArrowUpRight,
   ArrowDownLeft,
   BellRing,
   CheckCircle2,
@@ -46,8 +43,7 @@ import {
   MB,
   GB,
   status,
-  labels,
-  modes,
+  getLabels,
   profile,
   Brand,
   Chart,
@@ -59,27 +55,32 @@ import {
   DeveloperCredit,
 } from "./shared";
 import { parseV2rayInput } from "./v2ray";
-const nav = [
-  ["home", "نمای کلی", House],
-  ["devices", "دستگاه‌ها", MonitorSmartphone],
-  ["usage", "گزارش مصرف", ChartNoAxesCombined],
-  ["vpn", "اتصال VPN", ShieldCheck],
-  ["wifi", "وای‌فای", Wifi],
-  ["proxy", "پراکسی", Route],
-  ["events", "رویدادها", History],
+import { LangProvider, LangToggle, ThemeToggle, useLang } from "./i18n";
+
+const navIcons = [
+  ["home", "navHome", House],
+  ["devices", "navDevices", MonitorSmartphone],
+  ["usage", "navUsage", ChartNoAxesCombined],
+  ["vpn", "navVpn", ShieldCheck],
+  ["wifi", "navWifi", Wifi],
+  ["proxy", "navProxy", Route],
+  ["events", "navEvents", History],
 ];
-const actions = {
-  device: "ثبت یا تغییر دستگاه",
-  reset: "بازنشانی مصرف",
-  delete: "حذف دستگاه",
-  select: "انتخاب تونل",
-  removeProfile: "حذف پروفایل",
-  import: "ورود پروفایل",
-  wifi: "تغییر وای‌فای",
-  proxy: "تغییر پراکسی",
-  dismissRequest: "رد درخواست دسترسی",
-};
+
+const getActions = (t) => ({
+  device: t.actDevice,
+  reset: t.actReset,
+  delete: t.actDelete,
+  select: t.actSelect,
+  removeProfile: t.actRemoveProfile,
+  import: t.actImport,
+  wifi: t.actWifi,
+  proxy: t.actProxy,
+  dismissRequest: t.actDismissReq,
+});
+
 function Login({ m }) {
+  const { t } = useLang();
   const [show, toggle] = useState(false);
   return (
     <main className="signin">
@@ -87,7 +88,7 @@ function Login({ m }) {
         <Orbit />
         <div>
           <Brand />
-          <span>مرکز مدیریت شبکه</span>
+          <span>{t.networkCenter}</span>
         </div>
       </section>
       <div className="formWrap">
@@ -97,16 +98,22 @@ function Login({ m }) {
             m.refresh(Object.fromEntries(new FormData(e.target)), "/login");
           }}
         >
-          <div className="brandSmall">
-            <Brand />
+          <div className="between loginTop">
+            <div className="brandSmall">
+              <Brand />
+            </div>
+            <div className="tools">
+              <ThemeToggle />
+              <LangToggle />
+            </div>
           </div>
           <span className="square">
             <LockKeyhole />
           </span>
-          <h1>ورود به پنل مدیر</h1>
-          <p>برای مدیریت شبکه، وارد حساب خود شوید.</p>
+          <h1>{t.adminLogin}</h1>
+          <p>{t.adminLoginDesc}</p>
           <label>
-            نام کاربری
+            {t.username}
             <div className="control">
               <UserRound />
               <input
@@ -119,7 +126,7 @@ function Login({ m }) {
             </div>
           </label>
           <label>
-            رمز عبور
+            {t.password}
             <div className="control">
               <KeyRound />
               <input
@@ -133,7 +140,7 @@ function Login({ m }) {
               <button
                 type="button"
                 className="icon"
-                aria-label={show ? "پنهان کردن رمز" : "نمایش رمز"}
+                aria-label={show ? t.hidePass : t.showPass}
                 onClick={() => toggle(!show)}
               >
                 {show ? <EyeOff /> : <Eye />}
@@ -142,8 +149,8 @@ function Login({ m }) {
           </label>
           {m.error && <p role="alert">{m.error}</p>}
           <button disabled={m.busy} className="primary">
-            {m.busy ? "در حال ورود…" : "ورود به مدیریت"}
-            <ArrowLeft />
+            {m.busy ? t.signingIn : t.signInBtn}
+            <ArrowLeft className="dirIcon" />
           </button>
           <DeveloperCredit compact />
         </form>
@@ -151,6 +158,7 @@ function Login({ m }) {
     </main>
   );
 }
+
 function buildRows(data) {
   let list = Object.entries(data.devices).map(([id, d]) => ({
     ...data.leases[d.mac],
@@ -166,6 +174,7 @@ function buildRows(data) {
       total(b) - total(a),
   );
 }
+
 function exportCsv(list) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
@@ -192,7 +201,10 @@ function exportCsv(list) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
+
 function Devices({ rows, time, open, home = false, report = false }) {
+  const { lang, t } = useLang();
+  const labels = getLabels(t);
   const [text, search] = useState(""),
     [filter, change] = useState("all");
   const list = rows.filter(
@@ -212,49 +224,45 @@ function Devices({ rows, time, open, home = false, report = false }) {
     <section className="box clients">
       <div className="between">
         <h2>
-          {report
-            ? "مصرف هر دستگاه"
-            : home
-              ? "دستگاه‌های شبکه"
-              : "فهرست دستگاه‌ها"}
-          <em>{fa(list.length)}</em>
+          {report ? t.usagePerDevice : home ? t.networkDevices : t.deviceList}
+          <em>{fa(list.length, 0, lang)}</em>
         </h2>
         {home ? (
           <a href="#devices">
-            نمایش همه <ChevronLeft />
+            {t.showAll} <ChevronLeft className="dirIcon" />
           </a>
         ) : report ? (
           <button onClick={() => exportCsv(list)}>
-            <Download /> دریافت CSV
+            <Download /> {t.exportCsv}
           </button>
         ) : (
           <div className="tools">
             <div className="control">
               <Search />
               <input
-                aria-label="جست‌وجو"
+                aria-label={t.searchAria}
                 value={text}
                 onChange={(e) => search(e.target.value)}
-                placeholder="نام، آدرس IP یا MAC"
+                placeholder={t.searchPlaceholder}
               />
             </div>
             <select
-              aria-label="فیلتر"
+              aria-label={t.filterAria}
               onChange={(e) => change(e.target.value)}
               value={filter}
             >
-              <option value="all">همه</option>
-              <option value="online">متصل</option>
-              <option value="pending">منتظر تأیید</option>
-              <option value="off">بدون دسترسی</option>
+              <option value="all">{t.filterAll}</option>
+              <option value="online">{t.filterOnline}</option>
+              <option value="pending">{t.filterPending}</option>
+              <option value="off">{t.filterOff}</option>
             </select>
           </div>
         )}
       </div>
       <div className="item titles">
         {(report
-          ? ["دستگاه", "دانلود", "آپلود", "مجموع مصرف", ""]
-          : ["دستگاه", "آدرس IP", "دسترسی", "مصرف / سهمیه", ""]
+          ? [t.colDevice, t.download, t.upload, t.colTotal, ""]
+          : [t.colDevice, t.colIp, t.colAccess, t.colUsageQuota, ""]
         ).map((k) => (
           <span key={k}>{k}</span>
         ))}
@@ -269,22 +277,22 @@ function Devices({ rows, time, open, home = false, report = false }) {
                 <Smartphone />
               </span>
               <div>
-                <strong>{d.name || "بدون نام"}</strong>
+                <strong>{d.name || t.unnamed}</strong>
                 <small dir="ltr">{d.mac}</small>
               </div>
             </div>
             {report ? (
               <>
                 <div>
-                  <small className="mobile">دانلود </small>
+                  <small className="mobile">{t.download} </small>
                   <Size v={d.rx} />
                 </div>
                 <div>
-                  <small className="mobile">آپلود </small>
+                  <small className="mobile">{t.upload} </small>
                   <Size v={d.tx} />
                 </div>
                 <div>
-                  <small className="mobile">مجموع </small>
+                  <small className="mobile">{t.totalShort} </small>
                   <Size v={total(d)} />
                 </div>
               </>
@@ -294,10 +302,10 @@ function Devices({ rows, time, open, home = false, report = false }) {
                   <bdi>{fixed || d.ip || "—"}</bdi>
                   <small>
                     {fixed && d.ip && fixed !== d.ip
-                      ? "نیاز به اتصال مجدد"
+                      ? t.reconnectNeeded
                       : d.online
-                        ? "متصل"
-                        : "آفلاین"}{" "}
+                        ? t.online
+                        : t.offline}{" "}
                     {d.online && d.signal ? <bdi>{d.signal} dBm</bdi> : null}
                   </small>
                 </div>
@@ -316,13 +324,17 @@ function Devices({ rows, time, open, home = false, report = false }) {
                   >
                     {labels[st]}
                   </span>
-                  {d.speed > 0 && <small>{fa(d.speed)} مگابیت</small>}
+                  {d.speed > 0 && (
+                    <small>
+                      {fa(d.speed, 0, lang)} {t.mbpsShort}
+                    </small>
+                  )}
                 </div>
                 <div>
                   {d.id ? (
                     <>
                       <Size v={total(d)} /> /{" "}
-                      {d.cap ? <Size v={d.cap} /> : "نامحدود"}
+                      {d.cap ? <Size v={d.cap} /> : t.unlimited}
                       {d.cap > 0 && <progress value={total(d)} max={d.cap} />}
                     </>
                   ) : (
@@ -336,23 +348,21 @@ function Devices({ rows, time, open, home = false, report = false }) {
               className={!d.id ? "soft" : ""}
               onClick={() => open(report ? "detail" : "device", d)}
             >
-              {report ? "جزئیات" : d.id ? "مدیریت" : "بررسی دسترسی"}
-              <ChevronLeft />
+              {report ? t.details : d.id ? t.manage : t.reviewAccess}
+              <ChevronLeft className="dirIcon" />
             </button>
           </div>
         );
       })}
       {!list.length && (
-        <p className="empty">
-          {home
-            ? "هنوز دستگاهی به این شبکه وصل نشده است."
-            : "دستگاهی در این فهرست نیست."}
-        </p>
+        <p className="empty">{home ? t.noDevicesHome : t.noDevicesList}</p>
       )}
     </section>
   );
 }
+
 function RequestsBox({ data, open, m, note }) {
+  const { lang, t } = useLang();
   const [busyMac, setBusyMac] = useState("");
   const entries = Object.entries(data.requests || {}).sort(
     (a, b) => (b[1].time || 0) - (a[1].time || 0),
@@ -370,17 +380,17 @@ function RequestsBox({ data, open, m, note }) {
     setBusyMac(mac);
     const ok = await m.refresh({ op: "dismissRequest", mac });
     setBusyMac("");
-    if (ok) note("درخواست حذف شد.");
+    if (ok) note(t.reqDismissed);
   };
 
   return (
     <section className="box reqBox">
       <div className="between">
         <h2>
-          <BellRing /> درخواست‌های اینترنت
-          <em>{fa(entries.length)}</em>
+          <BellRing /> {t.accessRequests}
+          <em>{fa(entries.length, 0, lang)}</em>
         </h2>
-        <small>تأیید هر درخواست بلافاصله دسترسی کاربر را فعال می‌کند</small>
+        <small>{t.approveHint}</small>
       </div>
       <div className="reqList">
         {entries.map(([mac, req]) => {
@@ -408,14 +418,15 @@ function RequestsBox({ data, open, m, note }) {
                 </span>
                 <div>
                   <strong>
-                    {req.name || "کاربر جدید"}
-                    {existing && <span className="badge amber">تمدید</span>}
+                    {req.name || t.newUser}
+                    {existing && (
+                      <span className="badge amber">{t.renewalBadge}</span>
+                    )}
                   </strong>
                   {req.note && <p className="reqNote">{req.note}</p>}
                   <small>
-                    <bdi>{req.ip || lease.ip || "—"}</bdi> ·{" "}
-                    <bdi>{mac}</bdi>
-                    {req.time ? ` · ${stamp(req.time, false)}` : ""}
+                    <bdi>{req.ip || lease.ip || "—"}</bdi> · <bdi>{mac}</bdi>
+                    {req.time ? ` · ${stamp(req.time, false, lang)}` : ""}
                   </small>
                 </div>
               </div>
@@ -425,7 +436,7 @@ function RequestsBox({ data, open, m, note }) {
                   className="primary"
                   onClick={() => open("device", merged)}
                 >
-                  <CheckCircle2 /> تأیید و تنظیم دسترسی
+                  <CheckCircle2 /> {t.approveBtn}
                 </button>
                 <button
                   type="button"
@@ -433,7 +444,7 @@ function RequestsBox({ data, open, m, note }) {
                   disabled={busyMac === mac}
                   onClick={() => dismiss(mac)}
                 >
-                  <XCircle /> رد
+                  <XCircle /> {t.dismissBtn}
                 </button>
               </div>
             </div>
@@ -443,10 +454,13 @@ function RequestsBox({ data, open, m, note }) {
     </section>
   );
 }
+
 function Dashboard({ m }) {
+  const { lang, t } = useLang();
+  const actions = getActions(t);
   const readPage = () =>
-    nav.find(([id]) => id === location.hash.slice(1)) || nav[0];
-  const [[page, title], go] = useState(readPage),
+    navIcons.find(([id]) => id === location.hash.slice(1)) || navIcons[0];
+  const [[page, titleKey], go] = useState(readPage),
     [menu, toggle] = useState(false),
     [modal, show] = useState(null),
     [notice, note] = useState("");
@@ -474,8 +488,8 @@ function Dashboard({ m }) {
   }, []);
   useEffect(() => {
     if (!notice) return;
-    const t = setTimeout(() => note(""), 5500);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => note(""), 5500);
+    return () => clearTimeout(timer);
   }, [notice]);
   const connected =
     d.wan &&
@@ -486,7 +500,7 @@ function Dashboard({ m }) {
     (o, r) => ({ tx: o.tx + (r.tx || 0), rx: o.rx + (r.rx || 0) }),
     { rx: 0, tx: 0 },
   );
-  const sideLinks = nav.map(([key, label, Icon]) => (
+  const sideLinks = navIcons.map(([key, labelKey, Icon]) => (
     <a
       key={key}
       href={"#" + key}
@@ -494,15 +508,15 @@ function Dashboard({ m }) {
       onClick={() => toggle(false)}
     >
       <Icon />
-      {label}
+      {t[labelKey]}
       {key === "devices" && attentionCount > 0 && (
-        <em>{fa(attentionCount)}</em>
+        <em>{fa(attentionCount, 0, lang)}</em>
       )}
     </a>
   ));
   const exit = (
     <button onClick={() => m.refresh({}, "/logout")}>
-      <LogOut /> خروج از حساب
+      <LogOut /> {t.logout}
     </button>
   );
   return (
@@ -517,7 +531,7 @@ function Dashboard({ m }) {
             </span>
             <div>
               <strong>{d.account || "ehsan"}</strong>
-              <small>مدیر شبکه</small>
+              <small>{t.networkAdmin}</small>
             </div>
           </div>
           {exit}
@@ -527,11 +541,11 @@ function Dashboard({ m }) {
       <div className="mobileBar">
         {sideLinks.slice(0, 4)}
         <button onClick={() => toggle(!menu)}>
-          <Menu /> بیشتر
+          <Menu /> {t.moreMenu}
         </button>
       </div>
       {menu && (
-        <Pop title="منوی مدیریت" close={() => toggle(false)}>
+        <Pop title={t.adminMenuTitle} close={() => toggle(false)}>
           <nav>
             {sideLinks.slice(4)}
             {exit}
@@ -544,12 +558,14 @@ function Dashboard({ m }) {
             <div className="smallLogo">
               <Brand />
             </div>
-            <h1>{title}</h1>
+            <h1>{t[titleKey]}</h1>
           </div>
           <div className="tools">
+            <ThemeToggle />
+            <LangToggle />
             <Sync model={m} />
             <button className="primary" onClick={() => open("device")}>
-              <Plus /> دستگاه جدید
+              <Plus /> {t.newDevice}
             </button>
           </div>
         </header>
@@ -562,14 +578,14 @@ function Dashboard({ m }) {
                 <Orbit />
                 <div className="tunnelText">
                   <span className={"badge " + (connected ? "mint" : "amber")}>
-                    {connected ? "تونل متصل" : "اتصال نامشخص"}
+                    {connected ? t.tunnelConnected : t.connUnknown}
                   </span>
                   <div>
                     <small>{d.profiles[d.selected]}</small>
-                    <h2>{profile(d.selected)}</h2>
+                    <h2>{profile(d.selected, lang)}</h2>
                   </div>
                   <a href="#vpn">
-                    مدیریت اتصال <ArrowLeft />
+                    {t.manageConn} <ArrowLeft className="dirIcon" />
                   </a>
                 </div>
               </section>
@@ -577,30 +593,34 @@ function Dashboard({ m }) {
                 <div className="between">
                   <h2>
                     <Wifi />
-                    {d.ssid}
+                    <bdi>{d.ssid}</bdi>
                   </h2>
-                  <a href="#wifi" aria-label="تنظیمات شبکه">
+                  <a href="#wifi" aria-label={t.wifiSettings}>
                     <Settings2 />
                   </a>
                 </div>
                 <div className="networkStats">
                   <div>
-                    <strong>{fa(rows.filter((r) => r.online).length)}</strong>
-                    <small>دستگاه متصل</small>
+                    <strong>
+                      {fa(rows.filter((r) => r.online).length, 0, lang)}
+                    </strong>
+                    <small>{t.connectedDevices}</small>
                   </div>
                   <a href="#devices">
-                    <strong>{fa(reqCount || pending.length)}</strong>
-                    <small>{reqCount ? "درخواست دسترسی" : "منتظر تأیید"}</small>
+                    <strong>{fa(reqCount || pending.length, 0, lang)}</strong>
+                    <small>
+                      {reqCount ? t.accessRequestStat : t.pendingApproval}
+                    </small>
                   </a>
                 </div>
                 <div className="networkFoot">
                   <span>
                     <Cable />
-                    {d.wan ? "کابل متصل" : "کابل قطع"}
+                    {d.wan ? t.wanConnected : t.wanDisconnected}
                   </span>
                   <span>
                     <Wifi />
-                    {d.band === "a" ? "۵" : "۲٫۴"} گیگاهرتز
+                    {d.band === "a" ? t.band5 : t.band24}
                   </span>
                 </div>
               </section>
@@ -610,14 +630,14 @@ function Dashboard({ m }) {
               <Chart rows={registered} time={d.time} />
               <section className="box">
                 <h2>
-                  <ArrowDownLeft /> مجموع مصرف
+                  <ArrowDownLeft /> {t.grandTotal}
                 </h2>
                 <strong className="grand">
                   <Size v={total(volume)} />
                 </strong>
                 <Transfer item={volume} />
                 <a href="#usage" className="more">
-                  گزارش مصرف <ArrowLeft />
+                  {t.usageReportLink} <ArrowLeft className="dirIcon" />
                 </a>
               </section>
             </div>
@@ -639,10 +659,10 @@ function Dashboard({ m }) {
           <section className="box">
             <div className="between">
               <h2>
-                <ShieldCheck /> پروفایل‌ها
+                <ShieldCheck /> {t.vpnProfiles}
               </h2>
               <button className="soft" onClick={() => open("import")}>
-                <FileUp /> افزودن پروفایل
+                <FileUp /> {t.addProfile}
               </button>
             </div>
             {Object.entries(d.profiles).map(([id, proto]) => (
@@ -652,23 +672,23 @@ function Dashboard({ m }) {
                     <Globe2 />
                   </span>
                   <div>
-                    <strong>{profile(id)}</strong>
+                    <strong>{profile(id, lang)}</strong>
                     <small>{proto}</small>
                   </div>
                 </div>
                 {id === d.selected && (
                   <span className={"badge " + (connected ? "ok" : "amber")}>
-                    {connected ? "فعال" : "انتخاب‌شده"}
+                    {connected ? t.activeBadge : t.selectedBadge}
                   </span>
                 )}
                 <div className="tools">
                   <button onClick={() => open("select", { id })}>
-                    {id === d.selected ? "اتصال مجدد" : "انتخاب"}
+                    {id === d.selected ? t.reconnect : t.select}
                   </button>
                   {!["az", "de", "tr", d.selected].includes(id) && (
                     <button
                       className="danger icon"
-                      aria-label="حذف"
+                      aria-label={t.remove}
                       onClick={() => open("removeProfile", { id })}
                     >
                       <Trash2 />
@@ -677,12 +697,11 @@ function Dashboard({ m }) {
                 </div>
               </div>
             ))}
-            <p>
-              تغییر پروفایل برای همهٔ دستگاه‌هایی است که از VPN استفاده می‌کنند.
-              دامنه‌های ‎.ir با DNS گیت‌وی از مسیر مستقیم می‌گذرند.
-            </p>
+            <p>{t.vpnNote}</p>
             {d.handshake > 0 && (
-              <small>آخرین ارتباط WireGuard در {stamp(d.handshake)}</small>
+              <small>
+                {t.lastWgHandshake} {stamp(d.handshake, true, lang)}
+              </small>
             )}
           </section>
         )}
@@ -691,23 +710,23 @@ function Dashboard({ m }) {
             <div className="between">
               <h2>
                 <Wifi />
-                {d.ssid}
+                <bdi>{d.ssid}</bdi>
               </h2>
               <button onClick={() => open("wifi")}>
-                <SlidersHorizontal /> ویرایش
+                <SlidersHorizontal /> {t.edit}
               </button>
             </div>
             <div>
-              باند فعال <b>{d.band === "a" ? "۵" : "۲٫۴"} گیگاهرتز</b>
+              {t.activeBand} <b>{d.band === "a" ? t.band5 : t.band24}</b>
             </div>
             <div>
-              آدرس پنل کاربران <bdi>192.168.77.1</bdi>
+              {t.portalIpLabel} <bdi>192.168.77.1</bdi>
             </div>
             <div>
-              بازهٔ IP ثابت <bdi>192.168.77.2 – 199</bdi>
+              {t.staticIpRange} <bdi>192.168.77.2 – 199</bdi>
             </div>
             <div>
-              بازهٔ موقت <bdi>192.168.77.200 – 249</bdi>
+              {t.tempIpRange} <bdi>192.168.77.200 – 249</bdi>
             </div>
           </section>
         )}
@@ -716,10 +735,10 @@ function Dashboard({ m }) {
             <div className="between">
               <h2>
                 <Route />
-                پراکسی مشترک
+                {t.sharedProxy}
               </h2>
               <button onClick={() => open("proxy")}>
-                <Settings2 /> تنظیمات
+                <Settings2 /> {t.settings}
               </button>
             </div>
             {d.proxy ? (
@@ -727,21 +746,18 @@ function Dashboard({ m }) {
                 <bdi>
                   {d.proxy.type} · {d.proxy.host}:{d.proxy.port}
                 </bdi>
-                <span>{d.proxyUp ? "سرویس روشن" : "سرویس خاموش"}</span>
+                <span>{d.proxyUp ? t.serviceOn : t.serviceOff}</span>
               </div>
             ) : (
-              <p className="empty">هنوز سروری ثبت نشده است.</p>
+              <p className="empty">{t.noProxyYet}</p>
             )}
-            <p>
-              فقط ترافیک TCP دستگاه‌هایی که مسیر پراکسی دارند به سرور فرستاده
-              می‌شود. UDP به‌جز DNS بسته است.
-            </p>
+            <p>{t.proxyNote}</p>
           </section>
         )}
         {page === "events" && (
           <section className="box">
             <h2>
-              <History /> آخرین تغییرات
+              <History /> {t.recentChanges}
             </h2>
             {[...d.events].reverse().map(({ action, time }, i) => {
               const [key, x] = action.split(" ");
@@ -755,11 +771,11 @@ function Dashboard({ m }) {
                       x
                     )}
                   </strong>
-                  <small>{stamp(time)}</small>
+                  <small>{stamp(time, true, lang)}</small>
                 </div>
               );
             })}
-            {!d.events.length && <p>هنوز تغییری ثبت نشده است.</p>}
+            {!d.events.length && <p>{t.noEventsYet}</p>}
           </section>
         )}
       </main>
@@ -785,7 +801,9 @@ function Dashboard({ m }) {
     </div>
   );
 }
+
 function Pop({ title, children, close }) {
+  const { t } = useLang();
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -803,7 +821,7 @@ function Pop({ title, children, close }) {
     >
       <div className="between popTitle">
         <h2>{title}</h2>
-        <button className="icon" aria-label="بستن" onClick={close}>
+        <button className="icon" aria-label={t.close} onClick={close}>
           <X />
         </button>
       </div>
@@ -811,6 +829,7 @@ function Pop({ title, children, close }) {
     </dialog>
   );
 }
+
 function Field({ label, ...props }) {
   return (
     <label>
@@ -819,18 +838,17 @@ function Field({ label, ...props }) {
     </label>
   );
 }
+
 function Editor({ op, item: r, close, m, open, note }) {
+  const { lang, t } = useLang();
+  const actions = getActions(t);
   const [saving, setSaving] = useState(false);
   const initCapBytes = Number(r.cap || 0);
   const initIsGb = initCapBytes >= GB || initCapBytes === 0;
   const [capUnit, setCapUnit] = useState(initIsGb ? "GB" : "MB");
   const [capVal, setCapVal] = useState(
     initCapBytes
-      ? String(
-          Number(
-            (initCapBytes / (initIsGb ? GB : MB)).toFixed(2),
-          ),
-        )
+      ? String(Number((initCapBytes / (initIsGb ? GB : MB)).toFixed(2)))
       : "0",
   );
   const [importProto, setImportProto] = useState("singbox");
@@ -880,8 +898,7 @@ function Editor({ op, item: r, close, m, open, note }) {
           return m.fail(err.message);
         }
       } else {
-        if (body.config.size > 65000)
-          return m.fail("حجم فایل باید کمتر از ۶۵ کیلوبایت باشد.");
+        if (body.config.size > 65000) return m.fail(t.fileTooLarge);
         body.config = await body.config.text();
       }
     }
@@ -892,8 +909,8 @@ function Editor({ op, item: r, close, m, open, note }) {
       close();
       note(
         op === "device" && r.ip && r.ip !== "192.168.77." + body.id
-          ? "برای دریافت IP جدید دوباره به وای‌فای وصل شوید."
-          : "تغییرات ذخیره شد.",
+          ? t.reconnectToast
+          : t.savedToast,
       );
     }
   };
@@ -904,8 +921,8 @@ function Editor({ op, item: r, close, m, open, note }) {
           ? r.name
           : op === "device"
             ? id
-              ? "مدیریت دستگاه"
-              : "ثبت و بررسی دسترسی"
+              ? t.manageDevice
+              : t.registerDevice
             : actions[op]
       }
       close={() => !saving && close()}
@@ -914,7 +931,7 @@ function Editor({ op, item: r, close, m, open, note }) {
         <>
           <Transfer item={r} />
           <Chart rows={[r]} time={d.time} />
-          <h3>مقصدهای پرترافیک</h3>
+          <h3>{t.topDestinations}</h3>
           {top.map(([addr, v]) => (
             <div key={addr}>
               <div className="between">
@@ -924,10 +941,8 @@ function Editor({ op, item: r, close, m, open, note }) {
               <progress max={top[0][1] || 1} value={v} />
             </div>
           ))}
-          {!top.length && <p>هنوز مقصدی ثبت نشده است.</p>}
-          <small>
-            آمار مقصد بر اساس IP است. مقصد نهایی پراکسی در این گزارش نیست.
-          </small>
+          {!top.length && <p>{t.noDestYet}</p>}
+          <small>{t.destNote}</small>
         </>
       ) : (
         <form onSubmit={submit}>
@@ -935,7 +950,7 @@ function Editor({ op, item: r, close, m, open, note }) {
             <>
               <div className="fields">
                 <Field
-                  label="نام دستگاه"
+                  label={t.deviceName}
                   dir="auto"
                   name="name"
                   defaultValue={r.name || ""}
@@ -943,7 +958,7 @@ function Editor({ op, item: r, close, m, open, note }) {
                   required
                 />
                 <Field
-                  label="آدرس MAC"
+                  label={t.macAddr}
                   name="mac"
                   defaultValue={r.mac || ""}
                   readOnly={!!r.mac}
@@ -952,7 +967,7 @@ function Editor({ op, item: r, close, m, open, note }) {
                   placeholder="00:00:00:00:00:00"
                 />
                 <Field
-                  label="بخش آخر IP ثابت 192.168.77.x"
+                  label={t.staticIpLast}
                   name="id"
                   defaultValue={suggestion}
                   readOnly={!!id}
@@ -962,9 +977,9 @@ function Editor({ op, item: r, close, m, open, note }) {
                   required
                 />
                 <label>
-                  مسیر اینترنت
+                  {t.internetRoute}
                   <select name="mode" defaultValue={r.mode || "off"}>
-                    {Object.entries(modes)
+                    {Object.entries(t.modes)
                       .filter(([k]) => k !== "pending")
                       .map(([k, v]) => (
                         <option key={k} value={k}>
@@ -974,7 +989,7 @@ function Editor({ op, item: r, close, m, open, note }) {
                   </select>
                 </label>
                 <label>
-                  حجم مجاز
+                  {t.quotaLabel}
                   <div className="unitInput">
                     <input
                       dir="ltr"
@@ -987,17 +1002,17 @@ function Editor({ op, item: r, close, m, open, note }) {
                       required
                     />
                     <select
-                      aria-label="واحد حجم"
+                      aria-label={t.quotaUnitAria}
                       value={capUnit}
                       onChange={(e) => setCapUnit(e.target.value)}
                     >
-                      <option value="GB">گیگابایت</option>
-                      <option value="MB">مگابایت</option>
+                      <option value="GB">{t.gbLabel}</option>
+                      <option value="MB">{t.mbLabel}</option>
                     </select>
                   </div>
                 </label>
                 <Field
-                  label="سقف هر جهت (Mbps)"
+                  label={t.speedEachWay}
                   name="speed"
                   type="number"
                   min="0"
@@ -1006,14 +1021,14 @@ function Editor({ op, item: r, close, m, open, note }) {
                   required
                 />
               </div>
-              <div className="presets" aria-label="سهمیه‌های آماده">
+              <div className="presets" aria-label={t.presetsAria}>
                 {[
-                  ["نامحدود", "0", "GB"],
-                  ["۵۰۰ مگابایت", "500", "MB"],
-                  ["۱ گیگابایت", "1", "GB"],
-                  ["۵ گیگابایت", "5", "GB"],
-                  ["۱۰ گیگابایت", "10", "GB"],
-                  ["۵۰ گیگابایت", "50", "GB"],
+                  [t.unlimited, "0", "GB"],
+                  [t.preset500mb, "500", "MB"],
+                  [t.preset1gb, "1", "GB"],
+                  [t.preset5gb, "5", "GB"],
+                  [t.preset10gb, "10", "GB"],
+                  [t.preset50gb, "50", "GB"],
                 ].map(([lbl, val, unit]) => (
                   <button
                     key={lbl}
@@ -1034,29 +1049,26 @@ function Editor({ op, item: r, close, m, open, note }) {
                 ))}
               </div>
               <Field
-                label="انقضای دسترسی به وقت محلی"
+                label={t.expiryLocal}
                 name="until"
                 type="datetime-local"
                 defaultValue={local ? local.toISOString().slice(0, 16) : ""}
               />
-              <p>
-                صفر یعنی نامحدود. واحدها به‌صورت خودکار بین مگابایت و گیگابایت
-                نمایش داده می‌شوند.
-              </p>
+              <p>{t.quotaHelp}</p>
               {id && (
                 <div className="tools">
                   <button type="button" onClick={() => open("detail", r)}>
-                    گزارش
+                    {t.reportBtn}
                   </button>
                   <button type="button" onClick={() => open("reset", r)}>
-                    صفر کردن مصرف
+                    {t.resetUsageBtn}
                   </button>
                   <button
                     className="danger"
                     type="button"
                     onClick={() => open("delete", r)}
                   >
-                    حذف دستگاه
+                    {t.deleteDeviceBtn}
                   </button>
                 </div>
               )}
@@ -1065,23 +1077,20 @@ function Editor({ op, item: r, close, m, open, note }) {
           {op === "import" && (
             <>
               <Field
-                label="شناسهٔ جدید با حروف کوچک لاتین"
+                label={t.profileIdLabel}
                 name="id"
                 required
                 pattern="[a-z][a-z0-9_]{0,17}"
-                placeholder="مثلاً germany_vless"
+                placeholder={t.profileIdPlaceholder}
               />
               <label>
-                پروتکل
+                {t.protocolLabel}
                 <select
                   name="protocol"
                   value={importProto}
                   onChange={(e) => setImportProto(e.target.value)}
                 >
-                  <option value="singbox">
-                    V2Ray / Xray / Sing-box (VLESS, VMess, Trojan, SS, Hysteria2,
-                    TUIC)
-                  </option>
+                  <option value="singbox">{t.v2rayOption}</option>
                   <option value="wg">WireGuard (.conf)</option>
                   <option value="ovpn">OpenVPN (.ovpn)</option>
                 </select>
@@ -1089,20 +1098,20 @@ function Editor({ op, item: r, close, m, open, note }) {
               {importProto === "singbox" ? (
                 <>
                   <label>
-                    لینک اشتراک‌گذاری یا JSON
+                    {t.v2rayLinkLabel}
                     <textarea
                       dir="ltr"
                       rows={5}
                       value={v2raw}
                       onChange={(e) => setV2raw(e.target.value)}
-                      placeholder="vless://... یا vmess://... یا trojan://... یا ss://... یا hysteria2://... یا tuic://... یا JSON"
+                      placeholder={t.v2rayLinkPlaceholder}
                       required
                     />
                   </label>
                   {v2preview && (
                     <div className="protoPreview">
                       <Link2 />
-                      <span>پروتکل شناسایی‌شده:</span>
+                      <span>{t.detectedProto}</span>
                       <span className="badge ok">{v2preview.label}</span>
                       <bdi>
                         {v2preview.outbound.server}:
@@ -1111,25 +1120,18 @@ function Editor({ op, item: r, close, m, open, note }) {
                     </div>
                   )}
                   {v2err && <p role="alert">{v2err}</p>}
-                  <p>
-                    لینک VLESS (شامل Reality)، VMess، Trojan، Shadowsocks،
-                    Hysteria2، TUIC یا خروجی Sing-box JSON را مستقیم جای‌گذاری
-                    کنید.
-                  </p>
+                  <p>{t.v2rayHelp}</p>
                 </>
               ) : (
                 <>
                   <Field
-                    label="فایل پیکربندی"
+                    label={t.configFileLabel}
                     type="file"
                     name="config"
                     accept={importProto === "wg" ? ".conf" : ".ovpn"}
                     required
                   />
-                  <p>
-                    از یک Peer و یک IPv4 همراه DNS برای WireGuard یا فایل
-                    OpenVPN با گواهی داخلی استفاده کنید.
-                  </p>
+                  <p>{t.wgOvpnHelp}</p>
                 </>
               )}
             </>
@@ -1137,20 +1139,20 @@ function Editor({ op, item: r, close, m, open, note }) {
           {op === "proxy" && (
             <>
               <label>
-                نوع اتصال
+                {t.connType}
                 <select name="type" defaultValue={p.type}>
                   <option value="socks5">SOCKS5</option>
                   <option value="http-connect">HTTP CONNECT</option>
                 </select>
               </label>
               <Field
-                label="آدرس IPv4 سرور"
+                label={t.serverIpv4}
                 name="host"
                 defaultValue={p.host}
                 required
               />
               <Field
-                label="پورت"
+                label={t.portLabel}
                 name="port"
                 type="number"
                 min="1"
@@ -1158,27 +1160,27 @@ function Editor({ op, item: r, close, m, open, note }) {
                 required
                 defaultValue={p.port || 1080}
               />
-              <Field name="user" label="نام کاربری اختیاری" />
+              <Field name="user" label={t.optionalUser} />
               <Field
                 name="pass"
-                label="رمز پراکسی"
+                label={t.proxyPass}
                 type="password"
                 autoComplete="new-password"
               />
-              <p>برای تغییر، اطلاعات ورود را دوباره وارد کنید.</p>
+              <p>{t.proxyReenterNote}</p>
             </>
           )}
           {op === "wifi" && (
             <>
               <Field
-                label="نام وای‌فای"
+                label={t.wifiName}
                 name="ssid"
                 defaultValue={d.ssid}
                 maxLength={32}
                 required
               />
               <Field
-                label="رمز جدید، برای حفظ رمز فعلی خالی بگذارید"
+                label={t.wifiNewPass}
                 type="password"
                 name="pass"
                 autoComplete="new-password"
@@ -1186,35 +1188,31 @@ function Editor({ op, item: r, close, m, open, note }) {
                 maxLength={63}
               />
               <label>
-                باند فرکانسی
+                {t.freqBand}
                 <select name="band" defaultValue={d.band}>
-                  <option value="bg">۲٫۴ گیگاهرتز</option>
-                  <option value="a">۵ گیگاهرتز</option>
+                  <option value="bg">{t.band24}</option>
+                  <option value="a">{t.band5}</option>
                 </select>
               </label>
-              <p>
-                با تغییر شبکه، ارتباط وای‌فای قطع می‌شود. دوباره به شبکه متصل
-                شوید.
-              </p>
+              <p>{t.wifiDisconnectNote}</p>
             </>
           )}
           {["select", "reset", "removeProfile", "delete"].includes(op) && (
             <p>
-              {op === "select"
-                ? "اتصال همهٔ کاربران VPN موقتاً قطع می‌شود. ادامه می‌دهید؟"
-                : "این اقدام برگشت‌پذیر نیست. ادامه می‌دهید؟"}{" "}
-              <b>{r.name || profile(id)}</b>
+              {op === "select" ? t.confirmSelect : t.confirmDanger}{" "}
+              <b>{r.name || profile(id, lang)}</b>
             </p>
           )}
           {m.error && <p role="alert">{m.error}</p>}
           <button className="primary" type="submit" disabled={saving}>
-            {saving ? "در حال اعمال تغییرات…" : "تأیید و ذخیره"}
+            {saving ? t.saving : t.confirmSave}
           </button>
         </form>
       )}
     </Pop>
   );
 }
+
 function App() {
   const model = useData("/api");
   return model.denied ? (
@@ -1225,4 +1223,9 @@ function App() {
     <Waiting model={model} />
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+
+createRoot(document.getElementById("root")).render(
+  <LangProvider page="admin">
+    <App />
+  </LangProvider>,
+);

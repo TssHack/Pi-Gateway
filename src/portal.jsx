@@ -21,7 +21,7 @@ import {
   total,
   Size,
   status,
-  labels,
+  getLabels,
   Brand,
   Chart,
   Transfer,
@@ -31,8 +31,10 @@ import {
   Orbit,
   DeveloperCredit,
 } from "./shared";
+import { LangProvider, LangToggle, ThemeToggle, useLang } from "./i18n";
 
 function Dial({ d }) {
+  const { lang, t } = useLang();
   const left = d.exhausted ? 0 : Math.max(0, d.cap - total(d)),
     p = d.cap ? left / d.cap : 1;
   return (
@@ -78,26 +80,31 @@ function Dial({ d }) {
         </g>
       </svg>
       <div>
-        <small>حجم باقی‌مانده</small>
-        <strong>{d.cap ? <Size v={left} /> : "نامحدود"}</strong>
+        <small>{t.remainingQuota}</small>
+        <strong>{d.cap ? <Size v={left} /> : t.unlimited}</strong>
         <span>
           {d.cap ? (
             <>
-              از <Size v={d.cap} />
+              {t.ofTotal} <Size v={d.cap} />
             </>
           ) : (
-            "بدون سقف مصرف"
+            t.noLimit
           )}
         </span>
       </div>
       <div className="dialFoot">
-        {d.cap ? fa(100 * p, 1) + "٪ باقی مانده" : <ShieldCheck />}
+        {d.cap ? (
+          fa(100 * p, 1, lang) + t.pctRemaining
+        ) : (
+          <ShieldCheck />
+        )}
       </div>
     </div>
   );
 }
 
 function AccessRequestForm({ d, model, renewal = false }) {
+  const { lang, t } = useLang();
   const [editing, setEditing] = useState(!d.requested);
   const [sending, setSending] = useState(false);
 
@@ -118,23 +125,24 @@ function AccessRequestForm({ d, model, renewal = false }) {
       <div className="reqDone">
         <div className="reqDoneHead">
           <CheckCircle2 />
-          <strong>درخواست شما ثبت شد</strong>
+          <strong>{t.reqSubmitted}</strong>
         </div>
         <p>
-          درخواست با نام <b>{d.requestName}</b>
-          {d.requestNote ? ` («${d.requestNote}»)` : ""} برای مدیر ارسال شده
-          است. پس از تأیید، اینترنت به‌صورت خودکار فعال می‌شود.
+          {t.reqSubmittedBody} <b>{d.requestName}</b>
+          {d.requestNote ? ` («${d.requestNote}»)` : ""} {t.reqSubmittedTail}
         </p>
         <div className="reqDoneFoot">
           {d.requestTime > 0 && (
-            <small>ثبت‌شده در {stamp(d.requestTime)}</small>
+            <small>
+              {t.submittedAt} {stamp(d.requestTime, true, lang)}
+            </small>
           )}
           <button
             type="button"
             className="ghostBtn"
             onClick={() => setEditing(true)}
           >
-            ویرایش درخواست
+            {t.editReq}
           </button>
         </div>
       </div>
@@ -146,25 +154,25 @@ function AccessRequestForm({ d, model, renewal = false }) {
       <div className="reqFields">
         <label>
           <span>
-            <UserRound /> نام شما یا دستگاه
+            <UserRound /> {t.yourName}
           </span>
           <input
             name="name"
             defaultValue={d.requestName || d.name || ""}
-            placeholder="مثلاً گوشی علی"
+            placeholder={t.namePlaceholder}
             maxLength={50}
             required
           />
         </label>
         <label>
           <span>
-            <MessageSquare /> توضیح اختیاری
+            <MessageSquare /> {t.optionalNote}
           </span>
           <input
             name="note"
             defaultValue={d.requestNote || ""}
             placeholder={
-              renewal ? "مثلاً تمدید حجم یا زمان" : "مثلاً مهمان / کار روزانه"
+              renewal ? t.noteRenewPlaceholder : t.noteNewPlaceholder
             }
             maxLength={120}
           />
@@ -174,10 +182,10 @@ function AccessRequestForm({ d, model, renewal = false }) {
         <button className="primary" type="submit" disabled={sending}>
           <Send />
           {sending
-            ? "در حال ارسال…"
+            ? t.sending
             : renewal
-              ? "ارسال درخواست فعال‌سازی مجدد"
-              : "ارسال درخواست اینترنت"}
+              ? t.sendRenewReq
+              : t.sendAccessReq}
         </button>
         {d.requested && (
           <button
@@ -185,7 +193,7 @@ function AccessRequestForm({ d, model, renewal = false }) {
             className="ghostBtn"
             onClick={() => setEditing(false)}
           >
-            انصراف
+            {t.cancel}
           </button>
         )}
       </div>
@@ -194,17 +202,23 @@ function AccessRequestForm({ d, model, renewal = false }) {
 }
 
 function Portal() {
+  const { lang, t } = useLang();
   const model = useData("/me"),
     d = model.data;
   if (!d) return <Waiting model={model} />;
   const st = status(d, d.time),
     pending = st === "pending",
-    active = ["vpn", "direct", "proxy"].includes(st);
+    active = ["vpn", "direct", "proxy"].includes(st),
+    labels = getLabels(t);
   return (
     <main className="personal">
       <header>
         <Brand />
-        <Sync model={model} />
+        <div className="tools">
+          <ThemeToggle />
+          <LangToggle />
+          <Sync model={model} />
+        </div>
       </header>
       {model.error && <p role="alert">{model.error}</p>}
       <div className="pageTitle">
@@ -212,10 +226,10 @@ function Portal() {
           <small>
             <Wifi /> <bdi>{d.ssid}</bdi>
           </small>
-          <h1>اینترنت من</h1>
+          <h1>{t.myInternet}</h1>
         </div>
         <span className={"badge " + (active && d.ready ? "ok" : "amber")}>
-          {active ? (d.ready ? "اینترنت فعال" : "بررسی اتصال") : labels[st]}
+          {active ? (d.ready ? t.internetActive : t.checkingConn) : labels[st]}
         </span>
       </div>
       <section className={"quota " + (pending ? "pending" : "")}>
@@ -225,14 +239,11 @@ function Portal() {
               <span className="glassIcon">
                 <Clock3 />
               </span>
-              <h2>در انتظار تأیید مدیر</h2>
-              <p>
-                به وای‌فای وصل هستید. برای دریافت اینترنت، درخواست خود را ارسال
-                کنید تا مدیر شبکه دسترسی شما را فعال کند.
-              </p>
+              <h2>{t.waitingApproval}</h2>
+              <p>{t.pendingDesc}</p>
               <AccessRequestForm d={d} model={model} />
               <div className="address">
-                آدرس دستگاه <bdi>{d.ip}</bdi>
+                {t.deviceAddr} <bdi>{d.ip}</bdi>
               </div>
             </>
           ) : (
@@ -241,7 +252,7 @@ function Portal() {
                 <MonitorSmartphone />
                 {d.name}
               </div>
-              <small>حجم مصرف‌شده</small>
+              <small>{t.usedQuota}</small>
               <strong className="used">
                 <Size v={total(d)} />
               </strong>
@@ -255,11 +266,11 @@ function Portal() {
         <section className="box renewBox">
           <p className="notice">
             {st === "spent"
-              ? "سهمیهٔ این دستگاه تمام شده است."
+              ? t.quotaExhaustedMsg
               : st === "off"
-                ? "مدیر دسترسی اینترنت را بسته است."
-                : "مهلت استفاده از اینترنت به پایان رسیده است."}{" "}
-            می‌توانید درخواست فعال‌سازی مجدد بفرستید.
+                ? t.blockedMsg
+                : t.expiredMsg}{" "}
+            {t.canRequestRenew}
           </p>
           <AccessRequestForm d={d} model={model} renewal />
         </section>
@@ -268,28 +279,26 @@ function Portal() {
         {!pending && <Chart rows={[d]} time={d.time} />}
         <section className="box info">
           <h2>
-            <Wifi /> جزئیات اتصال
+            <Wifi /> {t.connDetails}
           </h2>
           {[
-            [Globe2, "آدرس دستگاه", d.ip],
-            [
-              Wifi,
-              "باند وای‌فای",
-              d.band === "a" ? "۵ گیگاهرتز" : "۲٫۴ گیگاهرتز",
-            ],
+            [Globe2, t.deviceAddr, d.ip],
+            [Wifi, t.wifiBand, d.band === "a" ? t.band5 : t.band24],
             ...(pending
               ? []
               : [
-                  [Route, "مسیر اینترنت", labels[d.mode]],
+                  [Route, t.internetRoute, labels[d.mode]],
                   [
                     Gauge,
-                    "سقف سرعت",
-                    d.speed ? fa(d.speed) + " مگابیت بر ثانیه" : "نامحدود",
+                    t.speedLimit,
+                    d.speed
+                      ? fa(d.speed, 0, lang) + " " + t.mbpsUnit
+                      : t.unlimited,
                   ],
                   [
                     CalendarClock,
-                    "پایان دسترسی",
-                    d.until ? stamp(d.until) : "بدون انقضا",
+                    t.accessExpiry,
+                    d.until ? stamp(d.until, true, lang) : t.noExpiry,
                   ],
                 ]),
           ].map(([Icon, k, v]) => (
@@ -305,11 +314,16 @@ function Portal() {
       </div>
       <footer className="portalFoot">
         <div className="footNote">
-          <LockKeyhole /> این صفحه فقط اطلاعات همین دستگاه را نشان می‌دهد.
+          <LockKeyhole /> {t.privacyNote}
         </div>
         <DeveloperCredit />
       </footer>
     </main>
   );
 }
-createRoot(document.getElementById("root")).render(<Portal />);
+
+createRoot(document.getElementById("root")).render(
+  <LangProvider page="portal">
+    <Portal />
+  </LangProvider>,
+);

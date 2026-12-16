@@ -6,26 +6,29 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ChartNoAxesCombined,
-  Check,
   WifiOff,
 } from "lucide-react";
-export const fa = (x, d = 0) =>
-  Number(x).toLocaleString("fa-IR", { maximumFractionDigits: d });
-export const stamp = (t, full = true) =>
-  new Date(t * 1000).toLocaleString("fa-IR", {
+import { dict, getLang, useLang } from "./i18n";
+
+export const MB = 1_000_000;
+export const GB = 1_000_000_000;
+
+export const fa = (x, d = 0, lang = getLang()) =>
+  Number(x).toLocaleString(lang === "en" ? "en-US" : "fa-IR", {
+    maximumFractionDigits: d,
+  });
+
+export const stamp = (ts, full = true, lang = getLang()) =>
+  new Date(ts * 1000).toLocaleString(lang === "en" ? "en-US" : "fa-IR", {
     ...(full && { dateStyle: "short" }),
     timeStyle: "short",
   });
+
 export const total = (d) => (d.rx || 0) + (d.tx || 0);
-export const modes = {
-  off: "مسدود",
-  vpn: "تونل VPN",
-  direct: "مستقیم",
-  proxy: "پراکسی",
-  pending: "در انتظار تأیید",
-};
-export const profile = (k) =>
-  ({ az: "آذربایجان", tr: "ترکیه", de: "آلمان" })[k] || k;
+
+export const profile = (k, lang = getLang()) =>
+  dict[lang]?.profiles?.[k] || k;
+
 export const status = (d, time) =>
   !d.mode || d.mode === "pending"
     ? "pending"
@@ -36,10 +39,15 @@ export const status = (d, time) =>
         : d.exhausted || (d.cap && total(d) >= d.cap)
           ? "spent"
           : d.mode;
-export const labels = { ...modes, expired: "منقضی", spent: "اتمام حجم" };
-export const MB = 1_000_000;
-export const GB = 1_000_000_000;
+
+export const getLabels = (t) => ({
+  ...t.modes,
+  expired: t.expired,
+  spent: t.spent,
+});
+
 export function Size({ v = 0 }) {
+  const { lang, t } = useLang();
   let n = Number(v) || 0,
     i = 0;
   while (n >= 1000 && i < 4) {
@@ -49,15 +57,16 @@ export function Size({ v = 0 }) {
   const digits = i === 0 ? 0 : n >= 100 ? 0 : n >= 10 ? 1 : 2;
   return (
     <span className="size">
-      {fa(n, digits)}{" "}
-      <span>{["بایت", "کیلوبایت", "مگابایت", "گیگابایت", "ترابایت"][i]}</span>
+      {fa(n, digits, lang)} <span>{t.units[i]}</span>
     </span>
   );
 }
+
 export function DeveloperCredit({ compact = false }) {
+  const { t } = useLang();
   return (
     <div className={"devCredit" + (compact ? " compact" : "")}>
-      <span>توسعه‌دهنده:</span>
+      <span>{t.developer}</span>
       <a
         href="https://github.com/TssHack"
         target="_blank"
@@ -72,6 +81,7 @@ export function DeveloperCredit({ compact = false }) {
     </div>
   );
 }
+
 export function Brand() {
   return (
     <div className="brand" dir="ltr">
@@ -86,7 +96,9 @@ export function Brand() {
     </div>
   );
 }
+
 export async function post(url, body = {}) {
+  const t = dict[getLang()];
   const res = await fetch(url, {
     method: "POST",
     headers: { "X-Pi": "1", "Content-Type": "application/json" },
@@ -94,13 +106,13 @@ export async function post(url, body = {}) {
     signal: AbortSignal.timeout(58000),
   });
   if (res.status === 401) throw new Error("auth");
-  if (res.status === 429)
-    throw new Error("یک دقیقه صبر کنید و دوباره وارد شوید.");
-  if (!res.ok) throw new Error("ارتباط با دروازه برقرار نشد.");
+  if (res.status === 429) throw new Error(t.err429);
+  if (!res.ok) throw new Error(t.errConn);
   const value = await res.json();
   if (value.error) throw new Error(value.error);
   return value;
 }
+
 export function useData(url) {
   const [data, set] = useState(null),
     [busy, wait] = useState(false),
@@ -125,14 +137,15 @@ export function useData(url) {
       deny(false);
       return true;
     } catch (e) {
+      const t = dict[getLang()];
       if (e.message === "auth") {
         set(null);
         deny(true);
-        fail(target === "/login" ? "نام کاربری یا رمز عبور صحیح نیست." : "");
+        fail(target === "/login" ? t.errAuth : "");
       } else
         fail(
           e.name === "TypeError" || e.name === "TimeoutError"
-            ? "اتصال قطع شد. شبکه را بررسی کنید."
+            ? t.errNet
             : e.message,
         );
       return false;
@@ -159,24 +172,26 @@ export function useData(url) {
   }, [denied, paused]);
   return { data, busy, error, denied, refresh, paused, pause, fail };
 }
+
 export function Sync({ model: m }) {
+  const { lang, t } = useLang();
   return (
     <div className="sync">
       <small>
-        {m.error ? "آخرین دریافت" : m.paused ? "توقف دریافت" : "به‌روز شده در"}{" "}
-        {stamp(m.data.time, false)}
+        {m.error ? t.lastReceived : m.paused ? t.pausedSync : t.updatedAt}{" "}
+        {stamp(m.data.time, false, lang)}
       </small>
       <button
         className="icon"
-        aria-label={m.paused ? "ادامه به‌روزرسانی" : "توقف به‌روزرسانی"}
-        title={m.paused ? "ادامه" : "توقف به‌روزرسانی خودکار"}
+        aria-label={m.paused ? t.resumeSync : t.pauseSync}
+        title={m.paused ? t.resume : t.pauseAuto}
         onClick={() => m.pause(!m.paused)}
       >
         {m.paused ? <Play /> : <Pause />}
       </button>
       <button
         className="icon"
-        aria-label="تازه‌سازی"
+        aria-label={t.refresh}
         disabled={m.busy}
         onClick={() => m.refresh()}
       >
@@ -185,7 +200,9 @@ export function Sync({ model: m }) {
     </div>
   );
 }
+
 export function Waiting({ model: m }) {
+  const { t } = useLang();
   return (
     <div className="waiting">
       <Brand />
@@ -194,7 +211,7 @@ export function Waiting({ model: m }) {
           <WifiOff />
           <p>{m.error}</p>
           <button className="primary" onClick={() => m.refresh()}>
-            تلاش مجدد
+            {t.retry}
           </button>
         </>
       ) : (
@@ -203,6 +220,7 @@ export function Waiting({ model: m }) {
     </div>
   );
 }
+
 export function Orbit() {
   return useMemo(
     () => (
@@ -263,19 +281,21 @@ export function Orbit() {
     [],
   );
 }
+
 export function Transfer({ item }) {
+  const { t } = useLang();
   return (
     <div className="transfer">
       {[
-        ["rx", "دانلود", ArrowDownLeft],
-        ["tx", "آپلود", ArrowUpRight],
-      ].map(([k, t, I]) => (
+        ["rx", t.download, ArrowDownLeft],
+        ["tx", t.upload, ArrowUpRight],
+      ].map(([k, label, I]) => (
         <div key={k}>
           <span className={"square " + k}>
             <I />
           </span>
           <div>
-            <small>{t}</small>
+            <small>{label}</small>
             <strong>
               <Size v={item[k]} />
             </strong>
@@ -285,7 +305,9 @@ export function Transfer({ item }) {
     </div>
   );
 }
+
 export function Chart({ rows, time }) {
+  const { lang, t } = useLang();
   const [period, choose] = useState(24),
     [hover, point] = useState(null);
   const step = period === 24 ? 1 : 24,
@@ -293,24 +315,25 @@ export function Chart({ rows, time }) {
     now = Math.floor(time / 3600);
   const values = Array.from({ length: parts }, (_, i) => {
     let b = 0,
-      t = now - (parts - 1 - i) * step;
+      ts = now - (parts - 1 - i) * step;
     for (let j = 0; j < step; j++)
-      for (const r of rows) b += r.hours?.[t - j] || 0;
-    return { b, t: t * 3600 };
+      for (const r of rows) b += r.hours?.[ts - j] || 0;
+    return { b, t: ts * 3600 };
   });
   const sum = values.reduce((a, v) => a + v.b, 0),
     max = Math.max(1, ...values.map((v) => v.b));
+  const axisPoints = lang === "en" ? [0, 0.25, 0.5, 0.75, 1] : [1, 0.75, 0.5, 0.25, 0];
   return (
     <section className="box chart">
       <div className="between">
         <h2>
-          <ChartNoAxesCombined /> روند مصرف
+          <ChartNoAxesCombined /> {t.usageTrend}
         </h2>
         <div className="tabs">
           {[
-            [24, "۲۴ ساعت"],
-            [168, "۷ روز"],
-            [720, "۳۰ روز"],
+            [24, t.h24],
+            [168, t.d7],
+            [720, t.d30],
           ].map(([n, k]) => (
             <button
               key={n}
@@ -329,13 +352,15 @@ export function Chart({ rows, time }) {
         <strong>
           <Size v={hover?.b ?? sum} />
         </strong>
-        <small>{hover ? stamp(hover.t) : "مجموع دانلود و آپلود"}</small>
+        <small>{hover ? stamp(hover.t, true, lang) : t.totalDlUl}</small>
       </div>
       <div className="plot" dir="ltr" onPointerLeave={() => point(null)}>
         {values.map((v) => (
           <button
             key={v.t}
-            aria-label={stamp(v.t) + "، " + fa(v.b) + " بایت"}
+            aria-label={
+              stamp(v.t, true, lang) + ", " + fa(v.b, 0, lang) + " " + t.bytesUnit
+            }
             onMouseEnter={() => point(v)}
             onClick={() => point(v)}
             onFocus={() => point(v)}
@@ -347,20 +372,18 @@ export function Chart({ rows, time }) {
             />
           </button>
         ))}
-        {!sum && (
-          <span className="noData">هنوز مصرفی در این بازه ثبت نشده</span>
-        )}
+        {!sum && <span className="noData">{t.noUsageYet}</span>}
       </div>
       <div className="axis">
-        {[1, 0.75, 0.5, 0.25, 0].map((p) => (
+        {axisPoints.map((p) => (
           <span key={p}>
             {p === 1
-              ? "اکنون"
+              ? t.now
               : period === 24
-                ? stamp(values[Math.floor(p * (parts - 1))].t, false)
+                ? stamp(values[Math.floor(p * (parts - 1))].t, false, lang)
                 : new Date(
                     values[Math.floor(p * (parts - 1))].t * 1000,
-                  ).toLocaleDateString("fa-IR", {
+                  ).toLocaleDateString(lang === "en" ? "en-US" : "fa-IR", {
                     month: "numeric",
                     day: "numeric",
                   })}

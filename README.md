@@ -82,7 +82,8 @@ Built and tested in production on a **Raspberry Pi 4 Model B** running 64-bit De
 
 | Category | Capabilities |
 | :--- | :--- |
-| **Single Binary** | All HTML, JS, CSS, and `AradVF.woff2` font files are compiled directly into `.rodata` via `.incbin` — deploy a single ~965 KB executable. |
+| **Single Binary** | All HTML, JS, CSS, and `AradVF.woff2` font files are compiled directly into `.rodata` via `.incbin` — deploy a single ~1 MB executable. |
+| **Bilingual & Dark/Light UI** | Instant **Persian (RTL) / English (LTR)** language toggle and **Dark / Light theme** switcher across both the Admin Panel and Personal Portal. |
 | **Automatic Captive Portal** | Transparent `nftables` HTTP interception for unauthorized clients + **DHCP Option 114 (RFC 8910)** in `dnsmasq` for instant sign-in sheets on Android, iOS, macOS, and Windows. |
 | **Access Request Workflow** | Pending, blocked, expired, or quota-exhausted users can submit their name and an optional note directly from the personal portal. Admins see live request cards with one-click pre-filled approval or dismissal. |
 | **V2Ray / Xray / Sing-box** | Native share-link parser for **`vless://` (XTLS-Reality & Vision)**, **`vmess://`**, **`trojan://`**, **`ss://` (Shadowsocks)**, **`hysteria2://` / `hy2://`**, **`tuic://`**, or raw Sing-box JSON — routed cleanly over the unified `piwg` TUN interface. |

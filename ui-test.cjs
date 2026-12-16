@@ -166,6 +166,22 @@ const { chromium } = require("playwright"),
     await p.waitForSelector(".reqDone");
     assert((await p.textContent("footer")).includes("Ehsan Fazli"));
     await check("pending", 390);
+    // Switch to English (LTR) and verify both portal and admin
+    await p.click(".langBtn");
+    await p.waitForFunction(() => document.documentElement.dir === "ltr");
+    assert((await p.textContent("h1")).includes("My Internet"));
+    await check("portal-en", 1250, 900);
+    await check("", 375);
+    await visit("admin", ".overview");
+    await p.click(".langBtn");
+    await p.waitForFunction(() => document.documentElement.dir === "ltr");
+    assert((await p.textContent("h1")).includes("Overview"));
+    await p.click(".themeBtn");
+    await p.waitForFunction(
+      () => document.documentElement.dataset.theme === "dark",
+    );
+    await check("dashboard-en-dark", 1366, 920);
+    await check("", 375);
     assert.deepEqual(errors, []);
     console.log("UI OK");
   } finally {
