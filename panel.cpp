@@ -568,7 +568,7 @@ string sanitizeSingbox(string text) {
 
   string rendered = dump(cfg);
   if (fs::exists("/opt/pi-panel/sing-box")) {
-    string checkPath = live + "sb-check.json";
+    string checkPath = "/tmp/pi-sb-check-" + to_string(getpid()) + ".json";
     writef(checkPath, rendered);
     try {
       cmd({"/opt/pi-panel/sing-box", "check", "-c", checkPath});
