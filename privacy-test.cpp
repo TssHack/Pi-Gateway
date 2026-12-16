@@ -24,14 +24,18 @@ int main() {
   for (auto key : {"mac", "devices", "profiles", "events", "top", "leases", "requests"})
     assert(!get(self, key));
   assert(mine.find("second") == string::npos && mine.find("guest") == string::npos);
-  for (auto address : {"192.168.77.24", "192.168.77.200"}) {
-    for (auto mac : {"", "02:00:00:00:00:02"}) {
-      Doc unknown(parse(personal(snapshot, address, mac)));
-      assert(s(unknown, "mode") == "pending" && !get(unknown, "hours") &&
-             !get(unknown, "cap") && !get(unknown, "rx") &&
-             !get(unknown, "name") && !get(unknown, "requested"));
-    }
+  for (auto [address, mac] : vector<pair<string, string>>{
+           {"192.168.77.24", ""},
+           {"192.168.77.24", "02:00:00:00:00:02"},
+           {"192.168.77.200", ""},
+           {"192.168.77.200", "02:00:00:00:00:88"}}) {
+    Doc unknown(parse(personal(snapshot, address, mac)));
+    assert(s(unknown, "mode") == "pending" && !get(unknown, "hours") &&
+           !get(unknown, "cap") && !get(unknown, "rx") &&
+           !get(unknown, "name") && !get(unknown, "requested"));
   }
+  Doc tempApproved(parse(personal(snapshot, "192.168.77.200", "02:00:00:00:00:02")));
+  assert(s(tempApproved, "name") == "second" && s(tempApproved, "mode") == "direct");
   Doc requester(parse(personal(snapshot, "192.168.77.200", "02:00:00:00:00:99")));
   assert(s(requester, "mode") == "pending" && n(requester, "requested") == 1 &&
          s(requester, "requestName") == "guest" &&

@@ -34,6 +34,7 @@ import {
   CheckCircle2,
   XCircle,
   Link2,
+  Cpu,
 } from "lucide-react";
 import {
   fa,
@@ -56,6 +57,7 @@ import {
 } from "./shared";
 import { parseV2rayInput } from "./v2ray";
 import { VpnPage } from "./vpn";
+import { SystemPage, SystemStrip } from "./system";
 import { LangProvider, LangToggle, ThemeToggle, useLang } from "./i18n";
 
 const navIcons = [
@@ -65,6 +67,7 @@ const navIcons = [
   ["vpn", "navVpn", ShieldCheck],
   ["wifi", "navWifi", Wifi],
   ["proxy", "navProxy", Route],
+  ["system", "navSystem", Cpu],
   ["events", "navEvents", History],
 ];
 
@@ -84,6 +87,7 @@ const getActions = (t) => ({
   saveSub: t.actSaveSub,
   deleteSub: t.actDeleteSub,
   failover: t.actFailover,
+  sys: t.actSys,
 });
 
 function Login({ m }) {
@@ -580,6 +584,7 @@ function Dashboard({ m }) {
         {page === "home" && (
           <>
             <RequestsBox data={d} open={open} m={m} note={note} />
+            <SystemStrip sys={d.sys} />
             <div className="overview">
               <section className="tunnel">
                 <Orbit />
@@ -723,6 +728,7 @@ function Dashboard({ m }) {
             <p>{t.proxyNote}</p>
           </section>
         )}
+        {page === "system" && <SystemPage data={d} m={m} note={note} />}
         {page === "events" && (
           <section className="box">
             <h2>
@@ -856,6 +862,7 @@ function Editor({ op, item: r, close, m, open, note }) {
       body.cap = Math.max(0, Math.round(Number(capVal || 0) * mult));
       body.speed = Number(body.speed);
       body.until = body.until ? Math.floor(Date.parse(body.until) / 1000) : 0;
+      body.selfControl = e.target.elements.selfControl?.checked ? 1 : 0;
     }
     if (op === "import") {
       if (importProto === "singbox") {
@@ -1024,6 +1031,14 @@ function Editor({ op, item: r, close, m, open, note }) {
                 type="datetime-local"
                 defaultValue={local ? local.toISOString().slice(0, 16) : ""}
               />
+              <label className="checkRow">
+                <input
+                  type="checkbox"
+                  name="selfControl"
+                  defaultChecked={r.selfControl !== 0}
+                />
+                <span>{t.allowSelfControl}</span>
+              </label>
               <p>{t.quotaHelp}</p>
               {id && (
                 <div className="tools">

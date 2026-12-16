@@ -2264,3 +2264,148 @@ html[data-theme="dark"] .failoverAlert {
     grid-template-columns: 1fr;
   }
 }
+
+/* System Monitoring & Raspberry Pi Power Controls */
+.sysStrip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 22px;
+  color: inherit;
+  text-decoration: none;
+}
+.sysStrip:hover {
+  border-color: var(--accent);
+}
+.sysMetric {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.sysMetric svg {
+  color: var(--accent);
+  width: 18px;
+  height: 18px;
+}
+.sysMetric span {
+  color: var(--muted);
+}
+.tempVal.ok {
+  color: #087653;
+  background: none;
+}
+.tempVal.amber {
+  color: #b4690e;
+  background: none;
+}
+.tempVal.err {
+  color: #cc224f;
+  background: none;
+}
+html[data-theme="dark"] .tempVal.ok {
+  color: #7ee8c6;
+}
+html[data-theme="dark"] .tempVal.amber {
+  color: #ffd394;
+}
+html[data-theme="dark"] .tempVal.err {
+  color: #ff8fa8;
+}
+.sysStack {
+  display: grid;
+  gap: 22px;
+}
+.sysCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 16px;
+}
+.metricCard {
+  display: grid;
+  gap: 10px;
+}
+.metricCard h3 {
+  font-size: 16px;
+}
+.powerGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.checkRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 550;
+}
+.checkRow input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+
+/* Personal Portal Self-Service VPN & Mode Controls */
+.portalCtrl {
+  margin-top: 20px;
+  display: grid;
+  gap: 18px;
+}
+.modeGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px;
+}
+.modeTile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 10px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 650;
+}
+.modeTile.active {
+  background: var(--lav);
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: 0 4px 14px #6c4df526;
+}
+.portalServers {
+  display: grid;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.portalServers h3 {
+  font-size: 16px;
+}
+.serverCards {
+  display: grid;
+  gap: 10px;
+}
+.serverCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 13px 16px;
+  border-radius: 15px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.serverCard.active {
+  border-color: var(--accent);
+  background: var(--lav);
+}

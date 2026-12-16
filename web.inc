@@ -162,6 +162,82 @@ int main(int argc, char **argv) {
           break;
         continue;
       }
+      if (op == "control") {
+        string peer = s(r, "peer");
+        need(v4(peer) && peer.starts_with("192.168.77.") &&
+             peer != "192.168.77.1");
+        string mac = wlanMac(peer);
+        need(!mac.empty(), "هویت دستگاه روی وای‌فای شناسایی نشد");
+        J dev = nullptr;
+        string devId;
+        json_object_object_foreach(devices, k, v) {
+          if (s(v, "mac") == mac) {
+            dev = v;
+            devId = k;
+            break;
+          }
+        }
+        need(dev, "دستگاه شما هنوز تأیید نشده است");
+        need(!get(dev, "selfControl") || n(dev, "selfControl") != 0,
+             "تغییر تنظیمات برای این دستگاه توسط مدیر غیرفعال است");
+        I used = n(dev, "rx") + n(dev, "tx"), cap = n(dev, "cap");
+        need(!(cap && used >= cap), "حجم شما به پایان رسیده است");
+        need(!(n(dev, "until") && time(nullptr) >= n(dev, "until")),
+             "مهلت دسترسی شما به پایان رسیده است");
+        string act = s(r, "action");
+        if (act == "mode") {
+          string mode = s(r, "mode");
+          need(match(mode, "vpn|direct|off|proxy"));
+          need(mode != "proxy" || get(db, "proxy"), "پراکسی تنظیم نشده است");
+          update();
+          setv(dev, "mode", mode);
+          rules();
+          save();
+        } else if (act == "selectVpn") {
+          string pid = s(r, "id");
+          selectVpn(pid);
+          save();
+        } else if (act == "ping") {
+          string pid = s(r, "id");
+          J pings = get(db, "pings");
+          if (!pings) {
+            pings = obj();
+            put(db, "pings", pings);
+          }
+          I nowTs = time(nullptr);
+          auto rec = [&](const string &k2, I ms) {
+            J p = obj();
+            num(p, "ms", ms);
+            num(p, "time", nowTs);
+            put(pings, k2, p);
+          };
+          if (pid == "_tunnel")
+            rec("_tunnel", pingActiveTunnel());
+          else if (pid == "_all") {
+            rec("_tunnel", pingActiveTunnel());
+            for (auto &e : fs::directory_iterator(home)) {
+              string k2 = e.path().stem(), ext = e.path().extension();
+              if (profile(k2) &&
+                  (ext == ".conf" || ext == ".ovpn" || ext == ".json"))
+                rec(k2, pingProfile(k2));
+            }
+          } else {
+            need(profile(pid) && fs::exists(pathFor(pid)));
+            rec(pid, pingProfile(pid));
+          }
+          save();
+        } else {
+          throw Error("درخواست نامعتبر");
+        }
+        cached = 0;
+        Doc data(state());
+        cache = dump(data);
+        cached = time(nullptr);
+        Doc snap(parse(cache));
+        if (!sendmsg1(fd, personal(snap, peer, mac)))
+          break;
+        continue;
+      }
       if (op == "request") {
         string peer = s(r, "peer");
         need(v4(peer) && peer.starts_with("192.168.77.") &&

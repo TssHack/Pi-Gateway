@@ -14,6 +14,10 @@ import {
   CheckCircle2,
   UserRound,
   MessageSquare,
+  Power,
+  Activity,
+  SlidersHorizontal,
+  AlertTriangle,
 } from "lucide-react";
 import {
   fa,
@@ -22,6 +26,7 @@ import {
   Size,
   status,
   getLabels,
+  profile,
   Brand,
   Chart,
   Transfer,
@@ -201,6 +206,155 @@ function AccessRequestForm({ d, model, renewal = false }) {
   );
 }
 
+function PortalControls({ d, model }) {
+  const { lang, t } = useLang();
+  const [busyKey, setBusyKey] = useState("");
+
+  if (!d.selfControl) return null;
+  const vpnList = d.vpnList || [];
+
+  const sendCtrl = async (key, payload) => {
+    setBusyKey(key);
+    await model.refresh(payload, "/control");
+    setBusyKey("");
+  };
+
+  const modeChoices = [
+    ["vpn", t.modes.vpn, ShieldCheck],
+    ["direct", t.modes.direct, Globe2],
+    ...(d.hasProxy ? [["proxy", t.modes.proxy, Route]] : []),
+    ["off", t.portalTurnOff, Power],
+  ];
+
+  return (
+    <section className="box portalCtrl">
+      <div className="between">
+        <h2>
+          <SlidersHorizontal /> {t.portalControlTitle}
+        </h2>
+        {d.tunnelPing !== undefined && d.mode === "vpn" && (
+          <span
+            className={
+              "badge " +
+              (d.tunnelPing < 0
+                ? "err"
+                : d.tunnelPing < 120
+                  ? "ok"
+                  : d.tunnelPing < 300
+                    ? "amber"
+                    : "err")
+            }
+          >
+            {d.tunnelPing < 0 ? (
+              t.timeout
+            ) : (
+              <bdi>
+                {fa(d.tunnelPing, 0, lang)} {t.msUnit}
+              </bdi>
+            )}
+          </span>
+        )}
+      </div>
+
+      {d.failover === 1 && d.mode === "vpn" && (
+        <div className="failoverAlert" style={{ marginTop: 12 }}>
+          <AlertTriangle />
+          <span>{t.portalFailoverNote}</span>
+        </div>
+      )}
+
+      <div className="modeGrid">
+        {modeChoices.map(([key, lbl, Icon]) => (
+          <button
+            key={key}
+            type="button"
+            className={"modeTile" + (d.mode === key ? " active" : "")}
+            disabled={!!busyKey}
+            onClick={() => sendCtrl("mode_" + key, { action: "mode", mode: key })}
+          >
+            <Icon />
+            <span>{lbl}</span>
+          </button>
+        ))}
+      </div>
+
+      {d.mode === "vpn" && vpnList.length > 0 && (
+        <div className="portalServers">
+          <div className="between">
+            <h3>{t.portalServersTitle}</h3>
+            <button
+              type="button"
+              className="soft"
+              disabled={!!busyKey}
+              onClick={() => sendCtrl("ping_all", { action: "ping", id: "_all" })}
+            >
+              <Activity className={busyKey === "ping_all" ? "spin" : ""} />
+              {t.pingAll}
+            </button>
+          </div>
+          <div className="serverCards">
+            {vpnList.map((srv) => {
+              const isSelected = srv.id === d.selectedVpn;
+              const p = srv.ping;
+              const pingCls =
+                p === undefined
+                  ? ""
+                  : p < 0
+                    ? "err"
+                    : p < 120
+                      ? "ok"
+                      : p < 300
+                        ? "amber"
+                        : "err";
+              return (
+                <div
+                  key={srv.id}
+                  className={"serverCard" + (isSelected ? " active" : "")}
+                >
+                  <div>
+                    <strong>{srv.name || profile(srv.id, lang)}</strong>
+                    <small>{srv.proto}</small>
+                  </div>
+                  <div className="tools">
+                    {p !== undefined && (
+                      <span className={"badge " + pingCls}>
+                        {p < 0 ? (
+                          t.timeout
+                        ) : (
+                          <bdi>
+                            {fa(p, 0, lang)} {t.msUnit}
+                          </bdi>
+                        )}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className={isSelected ? "soft" : "primary"}
+                      disabled={!!busyKey}
+                      onClick={() =>
+                        sendCtrl("vpn_" + srv.id, {
+                          action: "selectVpn",
+                          id: srv.id,
+                        })
+                      }
+                    >
+                      {busyKey === "vpn_" + srv.id
+                        ? t.saving
+                        : isSelected
+                          ? t.portalServerActive
+                          : t.portalSwitchBtn}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Portal() {
   const { lang, t } = useLang();
   const model = useData("/me"),
@@ -262,7 +416,10 @@ function Portal() {
         </div>
         {pending ? <Orbit /> : <Dial d={d} />}
       </section>
-      {!pending && !active && (
+      {!pending && st !== "spent" && st !== "expired" && (
+        <PortalControls d={d} model={model} />
+      )}
+      {!pending && !active && !(st === "off" && d.selfControl) && (
         <section className="box renewBox">
           <p className="notice">
             {st === "spent"

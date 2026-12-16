@@ -162,7 +162,7 @@ MHD_Result web(void *ctx0, MHD_Connection *c, const char *url,
   if (!header || string(header) != "1")
     return reply(403, "{}");
   if (!site.admin) {
-    if (path != "/me" && path != "/request")
+    if (path != "/me" && path != "/request" && path != "/control")
       return reply(404, "{}");
     if (!peer.starts_with("192.168.77.") || peer == "192.168.77.1")
       return reply(403, "{}");
@@ -177,6 +177,19 @@ MHD_Result web(void *ctx0, MHD_Connection *c, const char *url,
         setv(r, "peer", peer);
         setv(r, "name", s(in, "name"));
         setv(r, "note", s(in, "note"));
+      } catch (...) {
+        return reply(400, "{}");
+      }
+    } else if (path == "/control") {
+      if (body.size() > 512)
+        return reply(400, "{}");
+      try {
+        Doc in(parse(body));
+        setv(r, "op", "control");
+        setv(r, "peer", peer);
+        setv(r, "action", s(in, "action"));
+        setv(r, "mode", s(in, "mode"));
+        setv(r, "id", s(in, "id"));
       } catch (...) {
         return reply(400, "{}");
       }
@@ -336,21 +349,67 @@ string personal(J snapshot, string peer, string mac) {
   setv(response, "ssid", s(snapshot, "ssid"));
   setv(response, "band", s(snapshot, "band"));
   num(response, "wan", n(snapshot, "wan"));
-  J d = get(get(snapshot, "devices"), peer.substr(peer.rfind('.') + 1));
+  J devs = get(snapshot, "devices");
+  string lastOctet = peer.substr(peer.rfind('.') + 1);
+  J d = get(devs, lastOctet);
+  if (!d && atoi(lastOctet.c_str()) >= 200 && !mac.empty() && devs) {
+    json_object_object_foreach(devs, k, v) {
+      (void)k;
+      if (s(v, "mac") == mac) {
+        d = v;
+        break;
+      }
+    }
+  }
   if (d && !mac.empty() && mac == s(d, "mac")) {
     for (auto k : {"name", "mode", "rx", "tx", "cap", "speed", "until", "hours",
                    "exhausted"})
       if (auto val = get(d, k))
         put(response, k, json_object_get(val));
     auto mode = s(d, "mode");
+    bool failover = false;
+    if (J vs = get(snapshot, "vpnSettings"))
+      failover = n(vs, "failoverActive") != 0;
+    num(response, "failover", failover ? 1 : 0);
     num(response, "ready",
         n(snapshot, "wan") &&
-            (mode == "direct" || (mode == "proxy" && n(snapshot, "proxyUp")) ||
+            (mode == "direct" || (mode == "vpn" && failover) ||
+             (mode == "proxy" && n(snapshot, "proxyUp")) ||
              (mode == "vpn" && n(snapshot, "route") &&
               (s(get(snapshot, "profiles"), s(snapshot, "selected")) !=
                    "WireGuard" ||
                (n(snapshot, "handshake") > 0 &&
                 n(snapshot, "time") - n(snapshot, "handshake") < 190)))));
+    bool canControl = !get(d, "selfControl") || n(d, "selfControl") != 0;
+    num(response, "selfControl", canControl ? 1 : 0);
+    if (canControl) {
+      num(response, "hasProxy", get(snapshot, "proxy") ? 1 : 0);
+      setv(response, "selectedVpn", s(snapshot, "selected"));
+      J vpns = json_object_new_array();
+      J profs = get(snapshot, "profiles"),
+        pnames = get(snapshot, "profileNames"),
+        pings = get(snapshot, "pings");
+      if (profs) {
+        json_object_object_foreach(profs, pid, pval) {
+          J item = obj();
+          setv(item, "id", pid);
+          setv(item, "proto", json_object_get_string(pval) ? json_object_get_string(pval) : "");
+          string label = pnames ? s(pnames, pid) : "";
+          if (!label.empty())
+            setv(item, "name", label);
+          if (pings) {
+            if (J pi = get(pings, pid))
+              num(item, "ping", n(pi, "ms"));
+          }
+          json_object_array_add(vpns, item);
+        }
+      }
+      put(response, "vpnList", vpns);
+      if (pings) {
+        if (J tp = get(pings, "_tunnel"))
+          num(response, "tunnelPing", n(tp, "ms"));
+      }
+    }
   } else
     setv(response, "mode", "pending");
   if (!mac.empty()) {

@@ -11,6 +11,7 @@
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 using namespace std;
 using namespace std::string_literals;
@@ -164,9 +165,29 @@ bool validCidr(string s) {
   int m = stoi(maskPart);
   return m >= 1 && m <= 32;
 }
+map<string, string> leaseIpsByMac() {
+  map<string, string> res;
+  istringstream dhcp(readf("/run/pi-gateway.leases"));
+  string expires, mac, addr, name, cid;
+  while (dhcp >> expires >> mac >> addr >> name >> cid) {
+    if (v4(addr) && addr.starts_with("192.168.77.") && addr != "192.168.77.1")
+      res[mac] = addr;
+  }
+  istringstream arp(readf("/proc/net/arp"));
+  string ipaddr, type, flags, amac, mask, dev, hdr;
+  getline(arp, hdr);
+  while (arp >> ipaddr >> type >> flags >> amac >> mask >> dev) {
+    if (dev == "wlan0" && flags == "0x2" && amac != "00:00:00:00:00:00" &&
+        v4(ipaddr) && ipaddr.starts_with("192.168.77.") &&
+        ipaddr != "192.168.77.1")
+      res[amac] = ipaddr;
+  }
+  return res;
+}
 void rules() {
   string table = "destroy table inet pi_admin\ntable inet pi_admin {\n",
          classify, forward, proxy, in, out, allowedIps, bypassIps;
+  auto liveIps = leaseIpsByMac();
   bool failover = false;
   if (J vs = get(db, "vpnSettings"))
     failover = n(vs, "failoverActive") != 0;
@@ -192,8 +213,11 @@ void rules() {
     string id = k, addr = ip(id), mac = s(d, "mac"), mode = s(d, "mode");
     string effMode = (mode == "vpn" && failover) ? "direct" : mode;
     I used = n(d, "rx") + n(d, "tx"), cap = n(d, "cap"), speed = n(d, "speed");
-    string src = "ip saddr " + addr + " ether saddr " + mac + " ",
-           dst = "ip daddr " + addr + " ";
+    string liveIp = liveIps.count(mac) ? liveIps[mac] : "";
+    bool hasAltIp = !liveIp.empty() && liveIp != addr;
+    string ipExpr = hasAltIp ? "{ " + addr + ", " + liveIp + " }" : addr;
+    string src = "ip saddr " + ipExpr + " ether saddr " + mac + " ",
+           dst = "ip daddr " + ipExpr + " ";
     for (string m : {"rx", "tx"}) {
       table += "counter " + m + id + " { packets 0 bytes " +
                to_string(n(d, m)) + "; }\n";
@@ -208,6 +232,8 @@ void rules() {
     if (!allowedIps.empty())
       allowedIps += ", ";
     allowedIps += addr;
+    if (hasAltIp)
+      allowedIps += ", " + liveIp;
     string check;
     if (cap) {
       table += "quota q" + id + " { " + to_string(cap) + " bytes used " +
@@ -897,6 +923,10 @@ void change(J r) {
                                               : 100000000000000LL));
         num(d, key, x);
       }
+      if (get(r, "selfControl"))
+        num(d, "selfControl", n(r, "selfControl") ? 1 : 0);
+      else if (!get(d, "selfControl"))
+        num(d, "selfControl", 1);
       if (J reqs = get(db, "requests"))
         json_object_object_del(reqs, mac.c_str());
     }
@@ -1037,6 +1067,25 @@ void change(J r) {
     need(profile(id));
     if (J subs = get(db, "subscriptions"))
       json_object_object_del(subs, id.c_str());
+  } else if (action == "sys") {
+    string sub = s(r, "cmd");
+    need(sub == "reboot" || sub == "poweroff" || sub == "restartGateway" ||
+         sub == "restartPanel");
+    if (sub == "restartGateway") {
+      cmd({"systemctl", "restart", "pi-gateway"});
+    } else {
+      pid_t p = fork();
+      if (p == 0) {
+        sleep(1);
+        if (sub == "reboot")
+          execlp("systemctl", "systemctl", "reboot", nullptr);
+        else if (sub == "poweroff")
+          execlp("systemctl", "systemctl", "poweroff", nullptr);
+        else
+          execlp("systemctl", "systemctl", "restart", "pi-panel", nullptr);
+        _exit(0);
+      }
+    }
   } else if (action == "wifi")
     wifi(r);
   else if (action == "proxy")
@@ -1124,6 +1173,64 @@ J state() {
       cmd({"ip", "route", "show", "table", "10771"}, false).find("piwg") !=
           string::npos);
   num(data, "time", time(nullptr));
+  // Raspberry Pi system telemetry
+  J sys = obj();
+  {
+    static I prevTotal = 0, prevIdle = 0;
+    istringstream st(readf("/proc/stat"));
+    string cpu;
+    I u = 0, ni = 0, sy = 0, idl = 0, iow = 0, irq = 0, sirq = 0, steal = 0;
+    if (st >> cpu >> u >> ni >> sy >> idl >> iow >> irq >> sirq >> steal) {
+      I idleAll = idl + iow;
+      I totalAll = u + ni + sy + idleAll + irq + sirq + steal;
+      I dTot = totalAll - prevTotal, dIdle = idleAll - prevIdle;
+      I pct = (prevTotal > 0 && dTot > 0)
+                  ? max<I>(0, min<I>(100, (dTot - dIdle) * 100 / dTot))
+                  : 0;
+      prevTotal = totalAll;
+      prevIdle = idleAll;
+      num(sys, "cpu", pct);
+    }
+    string tempRaw = trim(readf("/sys/class/thermal/thermal_zone0/temp"));
+    num(sys, "temp", tempRaw.empty() ? 0 : atoll(tempRaw.c_str()) / 100);
+    I memTot = 0, memAvail = 0;
+    istringstream mi(readf("/proc/meminfo"));
+    string k;
+    I val = 0;
+    string unit;
+    while (mi >> k >> val >> unit) {
+      if (k == "MemTotal:")
+        memTot = val * 1024;
+      else if (k == "MemAvailable:")
+        memAvail = val * 1024;
+    }
+    num(sys, "memTotal", memTot);
+    num(sys, "memUsed", max<I>(0, memTot - memAvail));
+    struct statvfs fsinfo {};
+    if (statvfs("/", &fsinfo) == 0) {
+      I dTot = static_cast<I>(fsinfo.f_blocks) * fsinfo.f_frsize;
+      I dFree = static_cast<I>(fsinfo.f_bavail) * fsinfo.f_frsize;
+      num(sys, "diskTotal", dTot);
+      num(sys, "diskUsed", max<I>(0, dTot - dFree));
+    }
+    istringstream up(readf("/proc/uptime"));
+    double upSec = 0;
+    up >> upSec;
+    num(sys, "uptime", static_cast<I>(upSec));
+    istringstream la(readf("/proc/loadavg"));
+    string l1, l5, l15;
+    if (la >> l1 >> l5 >> l15)
+      setv(sys, "load", l1 + " " + l5 + " " + l15);
+    setv(sys, "host", trim(readf("/etc/hostname")));
+    string model = readf("/proc/device-tree/model");
+    model.erase(remove(model.begin(), model.end(), '\0'), model.end());
+    setv(sys, "model", trim(model));
+    num(sys, "gwUp",
+        cmd({"systemctl", "is-active", "pi-gateway"}, false) == "active");
+    num(sys, "guardUp",
+        cmd({"systemctl", "is-active", "pi-guard"}, false) == "active");
+  }
+  put(data, "sys", sys);
   return data;
 }
 #include "web.inc"
