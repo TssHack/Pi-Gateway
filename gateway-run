@@ -1,0 +1,63 @@
+#!/bin/bash
+set -eu
+cd /etc/piwg
+if [[ $1 == stop ]]; then
+ sysctl -qw net.ipv4.ip_forward=0
+ for pidf in /run/pi-ovpn.pid /run/pi-sb.pid; do
+  if [[ -f $pidf ]]; then
+   kill "$(cat "$pidf")" 2>/dev/null || :
+   rm -f "$pidf"
+  fi
+ done
+ for pref in 10768 10769 10770 10771; do ip rule del pref "$pref" 2>/dev/null || :; done
+ ip link del piwg 2>/dev/null || :
+ nft delete table inet pi_gateway 2>/dev/null || :
+ exit 0
+fi
+profile=$(cat selected)
+[[ $profile =~ ^[a-z][a-z0-9_]{0,17}$ ]] || exit 1
+for i in {1..30}; do
+ ip -4 route show default dev eth0 | grep -q 'via ' && break
+ sleep 1
+done
+ip -4 route show default dev eth0 | grep -q 'via '
+nft list chain inet pi_admin transit >/dev/null
+nft -f gateway.nft
+if ! ip -4 addr show wlan0 | grep -q '192.168.77.1/24'; then
+ nmcli -w 25 con up Pi-Gateway
+fi
+if [[ -f $profile.ovpn ]]; then
+ openvpn --config "$profile.ovpn" --daemon pi-ovpn --writepid /run/pi-ovpn.pid
+ for i in {1..25}; do
+  ip -4 address show dev piwg 2>/dev/null | grep -q 'inet ' && break
+  sleep 1
+ done
+ ip -4 address show dev piwg | grep -q 'inet '
+ dns=1.1.1.1
+elif [[ -f $profile.json ]]; then
+ /opt/pi-panel/sing-box run -c "$profile.json" >/dev/null 2>&1 &
+ echo $! >/run/pi-sb.pid
+ for i in {1..20}; do
+  ip -4 address show dev piwg 2>/dev/null | grep -q 'inet ' && break
+  sleep 1
+ done
+ ip -4 address show dev piwg | grep -q 'inet '
+ dns=1.1.1.1
+else
+ conf=$PWD/$profile.conf
+ dns=$(awk '/^DNS/{print $3}' "$conf")
+ mtu=$(awk '/^MTU/{print $3}' "$conf")
+ mtu=${mtu:-1280}
+ ip link add piwg type wireguard
+ wg setconf piwg <(wg-quick strip "$conf")
+ ip addr add "$(awk '/^Address/{print $3}' "$conf")" dev piwg
+ ip link set piwg mtu "$mtu" up
+fi
+ip route add "$dns/32" dev piwg
+ip route add default dev piwg table 10771
+ip rule add pref 10768 from 192.168.77.0/24 fwmark 0x78 lookup main
+ip rule add pref 10769 to 192.168.77.0/24 lookup main
+ip rule add pref 10770 from 192.168.77.0/24 fwmark 0x77 lookup main
+ip rule add pref 10771 from 192.168.77.0/24 lookup 10771
+sysctl -qw net.ipv4.ip_forward=1
+exec /usr/sbin/dnsmasq -k -C /etc/piwg/dns --server="$dns@piwg" --pid-file=/run/pi-gateway.pid

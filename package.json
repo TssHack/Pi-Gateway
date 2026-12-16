@@ -1,0 +1,17 @@
+{
+  "name": "pi-gateway-ui",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/admin.jsx src/portal.jsx --bundle --minify --target=es2020 --outdir=www --jsx=automatic",
+    "test": "node ui-test.cjs"
+  },
+  "dependencies": {
+    "lucide-react": "1.88.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright": "^1.62.1"
+  }
+}

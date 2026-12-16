@@ -1,0 +1,8 @@
+panel
+unpack/
+*.deb
+*.conf
+*.ovpn
+*.pem
+node_modules/
+privacy-test
