@@ -108,6 +108,21 @@ MHD_Result web(void *ctx0, MHD_Connection *c, const char *url,
   }
   string peer = client(c), path = url;
   const char *host = MHD_lookup_connection_value(c, MHD_HEADER_KIND, "Host");
+  auto validAdminHost = [](const char *h) {
+    if (!h)
+      return false;
+    string s(h);
+    auto col = s.rfind(':');
+    if (col == string::npos || s.substr(col + 1) != "8443")
+      return false;
+    string ipPart = s.substr(0, col);
+    in_addr addr{};
+    if (inet_pton(AF_INET, ipPart.c_str(), &addr) != 1)
+      return false;
+    uint32_t x = ntohl(addr.s_addr);
+    return (x >> 24) == 10 || (x >> 24) == 127 ||
+           ((x >> 20) == 0xac1) || ((x >> 16) == 0xc0a8);
+  };
   if (site.captive) {
     if (!host || (host != "192.168.77.1"s && host != "192.168.77.1:80"s)) {
       string html =
@@ -124,7 +139,7 @@ MHD_Result web(void *ctx0, MHD_Connection *c, const char *url,
       return ret;
     }
   } else if (!host ||
-             !(site.admin ? host == "192.168.1.118:8443"s
+             !(site.admin ? validAdminHost(host)
                           : (host == "192.168.77.1"s ||
                              host == "192.168.77.1:443"s))) {
     return reply(403, "{}");
@@ -257,7 +272,7 @@ void serve(int fd) {
   need(!account.empty() && salt.size() == 64 && digest.size() == 64);
   Listener sites[] = {{listenAt("192.168.77.1", 443), false, false},
                       {listenAt("192.168.77.1", 80), false, true},
-                      {listenAt("192.168.1.118", 8443), true, false}};
+                      {listenAt("0.0.0.0", 8443), true, false}};
   auto user = getpwnam("nobody");
   need(user && setgroups(0, nullptr) == 0 && setgid(user->pw_gid) == 0 &&
        setuid(user->pw_uid) == 0);

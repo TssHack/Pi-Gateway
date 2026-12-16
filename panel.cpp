@@ -4,6 +4,7 @@
 #include <grp.h>
 #include <json-c/json.h>
 #include <microhttpd.h>
+#include <netdb.h>
 #include <openssl/crypto.h>
 #include <poll.h>
 #include <pwd.h>
@@ -136,23 +137,72 @@ void archiveTop() {
     put(d, "top", obj());
   }
 }
+void writeBypassDomains() {
+  string out;
+  if (J bp = get(db, "bypass")) {
+    if (J doms = get(bp, "domains");
+        doms && json_object_is_type(doms, json_type_array)) {
+      for (size_t i = 0; i < json_object_array_length(doms); ++i) {
+        const char *v = json_object_get_string(json_object_array_get_idx(doms, i));
+        if (v && *v)
+          out += string(v) + "\n";
+      }
+    }
+  }
+  if (out.empty())
+    out = "ir\n";
+  writef(dir + "bypass-domains", out);
+  chmod((dir + "bypass-domains").c_str(), 0644);
+}
+bool validCidr(string s) {
+  auto slash = s.find('/');
+  if (slash == string::npos)
+    return v4(s);
+  string ipPart = s.substr(0, slash), maskPart = s.substr(slash + 1);
+  if (!v4(ipPart) || !match(maskPart, "[0-9]{1,2}"))
+    return false;
+  int m = stoi(maskPart);
+  return m >= 1 && m <= 32;
+}
 void rules() {
   string table = "destroy table inet pi_admin\ntable inet pi_admin {\n",
-         classify, forward, proxy, in, out, allowedIps;
+         classify, forward, proxy, in, out, allowedIps, bypassIps;
+  bool failover = false;
+  if (J vs = get(db, "vpnSettings"))
+    failover = n(vs, "failoverActive") != 0;
+  if (J bp = get(db, "bypass")) {
+    if (J ips = get(bp, "ips");
+        ips && json_object_is_type(ips, json_type_array)) {
+      for (size_t i = 0; i < json_object_array_length(ips); ++i) {
+        const char *v = json_object_get_string(json_object_array_get_idx(ips, i));
+        if (v && validCidr(v)) {
+          if (!bypassIps.empty())
+            bypassIps += ", ";
+          bypassIps += v;
+        }
+      }
+    }
+  }
+  if (!bypassIps.empty()) {
+    table += "set bypass_ips { type ipv4_addr; flags interval; elements = { " +
+             bypassIps + " }; }\n";
+    classify += "ip daddr @bypass_ips meta mark set 0x78\n";
+  }
   json_object_object_foreach(devices, k, d) {
     string id = k, addr = ip(id), mac = s(d, "mac"), mode = s(d, "mode");
+    string effMode = (mode == "vpn" && failover) ? "direct" : mode;
     I used = n(d, "rx") + n(d, "tx"), cap = n(d, "cap"), speed = n(d, "speed");
     string src = "ip saddr " + addr + " ether saddr " + mac + " ",
            dst = "ip daddr " + addr + " ";
     for (string m : {"rx", "tx"}) {
       table += "counter " + m + id + " { packets 0 bytes " +
                to_string(n(d, m)) + "; }\n";
-      if (mode != "proxy")
+      if (effMode != "proxy")
         table += "set " + m + "top" + id +
                  " { type ipv4_addr; flags dynamic,timeout; timeout 12h; size "
                  "512; counter; }\n";
     }
-    if (mode == "off" || (cap && used >= cap) ||
+    if (effMode == "off" || (cap && used >= cap) ||
         (n(d, "until") && time(nullptr) >= n(d, "until")))
       continue;
     if (!allowedIps.empty())
@@ -177,22 +227,22 @@ void rules() {
       string chain = "pass" + m + id;
       // A full/expired address set must never prevent an authorised packet.
       table += "chain " + chain + " {\n";
-      if (mode != "proxy")
+      if (effMode != "proxy")
         table += "update @" + m + "top" + id + " { ip " + host + " counter }\n";
       table += "accept\n}\n";
       return (speed ? cond + speedRule : "") + cond + check + "counter name " +
              m + id + " goto " + chain + "\n";
     };
-    if (mode == "direct")
+    if (effMode == "direct")
       classify += src + "meta mark set 0x78\n";
-    if (mode == "proxy") {
+    if (effMode == "proxy") {
       proxy +=
           src + "tcp dport != 53 fib daddr type != local redirect to :12345\n";
       in += allow(src + "tcp dport 12345 ct status dnat ", "tx", "daddr");
       out += allow(dst + "tcp sport 12345 ct status dnat ", "rx", "saddr");
       continue;
     }
-    string wan = mode == "direct" ? "\"eth0\"" : "{ \"eth0\", \"piwg\" }";
+    string wan = effMode == "direct" ? "\"eth0\"" : "{ \"eth0\", \"piwg\" }";
     forward +=
         allow("iifname \"wlan0\" oifname " + wan + " " + src, "tx", "daddr");
     forward += allow("oifname \"wlan0\" iifname " + wan +
@@ -220,8 +270,8 @@ void rules() {
   table +=
       "chain localin { type filter hook input priority -10; policy "
       "accept;\niifname \"wlan0\" jump wifi\n iifname \"eth0\" ip saddr != "
-      "192.168.1.0/24 tcp dport 8443 drop\n iifname != \"lo\" tcp dport "
-      "12345 drop\n}\n";
+      "{ 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } tcp dport 8443 drop\n "
+      "iifname != \"lo\" tcp dport 12345 drop\n}\n";
   table +=
       "chain replies {\n" + out +
       "tcp sport 12345 drop\n}\nchain localout { type filter hook output "
@@ -454,7 +504,7 @@ string sanitizeSingbox(string text) {
   J dnsDirect = obj();
   setv(dnsDirect, "tag", "direct");
   setv(dnsDirect, "type", "udp");
-  setv(dnsDirect, "server", "192.168.1.1");
+  setv(dnsDirect, "server", "1.1.1.1");
   json_object_array_add(dnsServers, dnsDirect);
   put(dns, "servers", dnsServers);
   setv(dns, "final", "remote");
@@ -534,6 +584,170 @@ string singboxProto(string p) {
   }
   return "V2Ray";
 }
+I measureTcpMs(const string &host, int port, int timeoutMs = 2000) {
+  if (host.empty() || port <= 0 || port > 65535)
+    return -1;
+  addrinfo hints{}, *res = nullptr;
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_STREAM;
+  string portStr = to_string(port);
+  if (getaddrinfo(host.c_str(), portStr.c_str(), &hints, &res) != 0 || !res)
+    return -1;
+  int sock = socket(res->ai_family, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC,
+                    res->ai_protocol);
+  if (sock < 0) {
+    freeaddrinfo(res);
+    return -1;
+  }
+  auto t0 = chrono::steady_clock::now();
+  int rc = connect(sock, res->ai_addr, res->ai_addrlen);
+  freeaddrinfo(res);
+  I ms = -1;
+  if (rc == 0) {
+    ms = 1;
+  } else if (errno == EINPROGRESS) {
+    pollfd pfd{sock, POLLOUT, 0};
+    if (poll(&pfd, 1, timeoutMs) > 0) {
+      int err = 0;
+      socklen_t elen = sizeof err;
+      if (getsockopt(sock, SOL_SOCKET, SO_ERROR, &err, &elen) == 0 && err == 0) {
+        auto dt = chrono::duration_cast<chrono::milliseconds>(
+                      chrono::steady_clock::now() - t0)
+                      .count();
+        ms = max<I>(1, dt);
+      }
+    }
+  }
+  close(sock);
+  return ms;
+}
+I measureIcmpMs(const string &host, const string &iface = "eth0") {
+  if (host.empty() || !match(host, "[A-Za-z0-9][A-Za-z0-9.-]{0,251}"))
+    return -1;
+  string out = cmd({"ping", "-c", "1", "-W", "2", "-I", iface, host}, false);
+  auto pos = out.find("time=");
+  if (pos == string::npos)
+    return -1;
+  double val = atof(out.c_str() + pos + 5);
+  return val > 0 ? max<I>(1, static_cast<I>(llround(val))) : -1;
+}
+I pingActiveTunnel() {
+  if (cmd({"ip", "route", "show", "table", "10771"}, false).find("piwg") ==
+      string::npos)
+    return -1;
+  string out = cmd({"curl", "--interface", "piwg", "--max-time", "3", "-fsSo",
+                    "/dev/null", "-w", "%{time_total}",
+                    "http://cp.cloudflare.com/generate_204"},
+                   false);
+  if (!out.empty()) {
+    double secs = atof(out.c_str());
+    if (secs > 0)
+      return max<I>(1, static_cast<I>(llround(secs * 1000.0)));
+  }
+  return measureIcmpMs("1.1.1.1", "piwg");
+}
+pair<string, int> profileEndpoint(const string &id) {
+  if (fs::exists(home + id + ".json")) {
+    try {
+      Doc cfg(parse(readf(home + id + ".json")));
+      J outs = get(cfg, "outbounds");
+      if (outs && json_object_is_type(outs, json_type_array) &&
+          json_object_array_length(outs) > 0) {
+        J o = json_object_array_get_idx(outs, 0);
+        return {s(o, "server"), static_cast<int>(n(o, "server_port"))};
+      }
+    } catch (...) {
+    }
+  } else if (fs::exists(home + id + ".conf")) {
+    istringstream in(readf(home + id + ".conf"));
+    string line;
+    while (getline(in, line)) {
+      line = trim(line);
+      if (line.starts_with("Endpoint")) {
+        auto eq = line.find('=');
+        if (eq == string::npos)
+          continue;
+        string v = trim(line.substr(eq + 1));
+        auto col = v.rfind(':');
+        if (col != string::npos)
+          return {v.substr(0, col), atoi(v.substr(col + 1).c_str())};
+      }
+    }
+  } else if (fs::exists(home + id + ".ovpn")) {
+    istringstream in(readf(home + id + ".ovpn"));
+    string line;
+    while (getline(in, line)) {
+      line = trim(line);
+      if (line.starts_with("remote ")) {
+        istringstream ls(line);
+        string kw, host;
+        int port = 1194;
+        ls >> kw >> host >> port;
+        return {host, port};
+      }
+    }
+  }
+  return {"", 0};
+}
+I pingProfile(const string &id) {
+  auto [host, port] = profileEndpoint(id);
+  if (host.empty())
+    return -1;
+  I ms = -1;
+  if (fs::exists(home + id + ".json")) {
+    string proto = singboxProto(id);
+    if (proto != "Hysteria2" && proto != "TUIC" && proto != "WireGuard (SB)")
+      ms = measureTcpMs(host, port, 2200);
+  }
+  if (ms < 0)
+    ms = measureIcmpMs(host, "eth0");
+  if (ms < 0 && port > 0)
+    ms = measureTcpMs(host, port, 1800);
+  return ms;
+}
+string fetchSubscription(const string &url) {
+  need(url.size() >= 10 && url.size() <= 1024 &&
+           (url.starts_with("https://") || url.starts_with("http://")) &&
+           url.find_first_of(" \t\r\n") == string::npos,
+       "نشانی اشتراک معتبر نیست");
+  string hdrPath = live + "sub.hdr";
+  string body = cmd({"curl", "-fsSL", "--max-time", "15", "--max-filesize",
+                     "524288", "-A", "sing-box/1.14", "-D", hdrPath, url});
+  string hdrs = readf(hdrPath);
+  fs::remove(hdrPath);
+  Doc out(obj());
+  setv(out, "body", body);
+  I upload = 0, download = 0, total = 0, expire = 0;
+  string title;
+  istringstream hs(hdrs);
+  string line;
+  while (getline(hs, line)) {
+    line = trim(line);
+    string low = line;
+    for (char &c : low)
+      c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+    if (low.starts_with("subscription-userinfo:")) {
+      string val = line.substr(22);
+      auto grab = [&](const string &k) -> I {
+        auto p = val.find(k + "=");
+        return p == string::npos ? 0 : atoll(val.c_str() + p + k.size() + 1);
+      };
+      upload = grab("upload");
+      download = grab("download");
+      total = grab("total");
+      expire = grab("expire");
+    } else if (low.starts_with("profile-title:")) {
+      title = trim(line.substr(14));
+    }
+  }
+  num(out, "upload", upload);
+  num(out, "download", download);
+  num(out, "total", total);
+  num(out, "expire", expire);
+  if (!title.empty())
+    setv(out, "title", title);
+  return dump(out);
+}
 void selectVpn(string p) {
   need(profile(p) && fs::exists(pathFor(p)));
   string prev = selected();
@@ -546,14 +760,28 @@ void selectVpn(string p) {
       if (cmd({"ip", "route", "show", "table", "10771"}, false).find("piwg") ==
           string::npos)
         continue;
-      if (!isWg)
+      if (!isWg) {
+        if (J vs = get(db, "vpnSettings")) {
+          if (n(vs, "failoverActive")) {
+            num(vs, "failoverActive", 0);
+            rules();
+          }
+        }
         return;
+      }
       if (i == 2)
         cmd({"ping", "-c", "1", "-W", "1", "-I", "piwg", "1.1.1.1"}, false);
       string hand = cmd({"wg", "show", "piwg", "latest-handshakes"}, false);
       auto tab = hand.find('\t');
-      if (tab != string::npos && atoll(hand.substr(tab + 1).c_str()) > 0)
+      if (tab != string::npos && atoll(hand.substr(tab + 1).c_str()) > 0) {
+        if (J vs = get(db, "vpnSettings")) {
+          if (n(vs, "failoverActive")) {
+            num(vs, "failoverActive", 0);
+            rules();
+          }
+        }
         return;
+      }
     }
   } catch (...) {
   }
@@ -691,12 +919,124 @@ void change(J r) {
       string cfg = sanitize(s(r, "config"), ov);
       writef(home + id + (ov ? ".ovpn" : ".conf"), cfg);
     }
+    string label = trim(s(r, "label"));
+    if (!label.empty() && label.size() <= 80) {
+      J names = get(db, "profileNames");
+      if (!names) {
+        names = obj();
+        put(db, "profileNames", names);
+      }
+      setv(names, id, label);
+    }
   } else if (action == "select")
     selectVpn(id);
   else if (action == "removeProfile") {
     need(profile(id) && id != selected() && id != "az" && id != "de" &&
          id != "tr");
     need(fs::remove(pathFor(id)));
+    if (J names = get(db, "profileNames"))
+      json_object_object_del(names, id.c_str());
+    if (J pings = get(db, "pings"))
+      json_object_object_del(pings, id.c_str());
+  } else if (action == "ping") {
+    J pings = get(db, "pings");
+    if (!pings) {
+      pings = obj();
+      put(db, "pings", pings);
+    }
+    I now = time(nullptr);
+    auto record = [&](const string &key, I ms) {
+      J p = obj();
+      num(p, "ms", ms);
+      num(p, "time", now);
+      put(pings, key, p);
+    };
+    if (id == "_tunnel") {
+      record("_tunnel", pingActiveTunnel());
+    } else if (id == "_all") {
+      record("_tunnel", pingActiveTunnel());
+      for (auto &e : fs::directory_iterator(home)) {
+        string pid = e.path().stem(), ext = e.path().extension();
+        if (profile(pid) && (ext == ".conf" || ext == ".ovpn" || ext == ".json"))
+          record(pid, pingProfile(pid));
+      }
+    } else {
+      need(profile(id) && fs::exists(pathFor(id)));
+      record(id, pingProfile(id));
+    }
+  } else if (action == "vpnSettings") {
+    J vs = get(db, "vpnSettings");
+    if (!vs) {
+      vs = obj();
+      put(db, "vpnSettings", vs);
+    }
+    bool autoDir = n(r, "autoDirect") != 0;
+    num(vs, "autoDirect", autoDir ? 1 : 0);
+    if (!autoDir && n(vs, "failoverActive")) {
+      num(vs, "failoverActive", 0);
+      rules();
+    }
+  } else if (action == "bypass") {
+    J inDoms = get(r, "domains"), inIps = get(r, "ips");
+    J doms = json_object_new_array(), ips = json_object_new_array();
+    if (inDoms && json_object_is_type(inDoms, json_type_array)) {
+      need(json_object_array_length(inDoms) <= 128);
+      set<string> uniq;
+      for (size_t i = 0; i < json_object_array_length(inDoms); ++i) {
+        const char *raw = json_object_get_string(json_object_array_get_idx(inDoms, i));
+        string d = raw ? trim(raw) : "";
+        for (char &c : d)
+          c = static_cast<char>(tolower(static_cast<unsigned char>(c)));
+        if (d.starts_with("."))
+          d = d.substr(1);
+        need(match(d, "[a-z0-9]([a-z0-9.-]{0,118}[a-z0-9])?"), "دامنه نامعتبر است");
+        if (uniq.insert(d).second)
+          json_object_array_add(doms, json_object_new_string(d.c_str()));
+      }
+    }
+    if (inIps && json_object_is_type(inIps, json_type_array)) {
+      need(json_object_array_length(inIps) <= 128);
+      set<string> uniq;
+      for (size_t i = 0; i < json_object_array_length(inIps); ++i) {
+        const char *raw = json_object_get_string(json_object_array_get_idx(inIps, i));
+        string ipStr = raw ? trim(raw) : "";
+        need(validCidr(ipStr), "آدرس IP یا CIDR نامعتبر است");
+        if (uniq.insert(ipStr).second)
+          json_object_array_add(ips, json_object_new_string(ipStr.c_str()));
+      }
+    }
+    J bp = obj();
+    put(bp, "domains", doms);
+    put(bp, "ips", ips);
+    put(db, "bypass", bp);
+    writeBypassDomains();
+    rules();
+    cmd({"systemctl", "restart", "pi-gateway"}, false);
+  } else if (action == "saveSub") {
+    need(profile(id), "شناسه اشتراک نامعتبر است");
+    string name = trim(s(r, "name")), url = trim(s(r, "url"));
+    need(!name.empty() && name.size() <= 80 &&
+         (url.starts_with("https://") || url.starts_with("http://")) &&
+         url.size() <= 1024);
+    J subs = get(db, "subscriptions");
+    if (!subs) {
+      subs = obj();
+      put(db, "subscriptions", subs);
+    }
+    J sub = obj();
+    setv(sub, "name", name);
+    setv(sub, "url", url);
+    num(sub, "upload", max<I>(0, n(r, "upload")));
+    num(sub, "download", max<I>(0, n(r, "download")));
+    num(sub, "total", max<I>(0, n(r, "total")));
+    num(sub, "expire", max<I>(0, n(r, "expire")));
+    num(sub, "count", max<I>(0, n(r, "count")));
+    num(sub, "updated", time(nullptr));
+    put(subs, id, sub);
+  } else if (action == "deleteSub") {
+    need(profile(id));
+    if (J subs = get(db, "subscriptions"))
+      json_object_object_del(subs, id.c_str());
   } else if (action == "wifi")
     wifi(r);
   else if (action == "proxy")

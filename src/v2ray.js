@@ -6,6 +6,15 @@ function decodeBase64(str) {
   return new TextDecoder().decode(bytes);
 }
 
+function decodeRemark(hash) {
+  if (!hash) return "";
+  try {
+    return decodeURIComponent(hash.replace(/^#/, "")).trim();
+  } catch {
+    return hash.replace(/^#/, "").trim();
+  }
+}
+
 function buildTransport(params, type) {
   const net = (type || params.get("type") || "tcp").toLowerCase();
   if (net === "ws" || net === "websocket") {
@@ -53,7 +62,7 @@ function buildTls(params, fallbackServer, forceTls = false) {
   if (fp) tls.utls = { enabled: true, fingerprint: fp };
   if (security === "reality") {
     const pbk = params.get("pbk") || "";
-    if (!pbk) throw new Error("کلید عمومی Reality (pbk) در لینک وجود ندارد.");
+    if (!pbk) throw new Error("Missing Reality public key (pbk).");
     tls.reality = {
       enabled: true,
       public_key: pbk,
@@ -66,14 +75,14 @@ function buildTls(params, fallbackServer, forceTls = false) {
 
 export function parseV2rayInput(raw) {
   const text = raw.trim();
-  if (!text) throw new Error("لینک یا پیکربندی را وارد کنید.");
+  if (!text) throw new Error("Please enter a share link or JSON config.");
 
   if (text.startsWith("{")) {
     let parsed;
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error("ساختار JSON معتبر نیست.");
+      throw new Error("Invalid JSON syntax.");
     }
     const out = Array.isArray(parsed.outbounds)
       ? parsed.outbounds.find(
@@ -82,11 +91,11 @@ export function parseV2rayInput(raw) {
             !["direct", "block", "dns", "selector", "urltest"].includes(o.type),
         )
       : parsed;
-    if (!out || !out.type)
-      throw new Error("خروجی معتبر در JSON پیدا نشد.");
+    if (!out || !out.type) throw new Error("No valid outbound found in JSON.");
     return {
       outbound: out,
       label: String(out.type).toUpperCase(),
+      remark: out.tag || out.server || "",
     };
   }
 
@@ -109,8 +118,8 @@ export function parseV2rayInput(raw) {
     if (transport) out.transport = transport;
     return {
       outbound: out,
-      label:
-        params.get("security") === "reality" ? "VLESS · Reality" : "VLESS",
+      label: params.get("security") === "reality" ? "VLESS · Reality" : "VLESS",
+      remark: decodeRemark(u.hash) || u.hostname,
     };
   }
 
@@ -119,7 +128,7 @@ export function parseV2rayInput(raw) {
     try {
       v = JSON.parse(decodeBase64(line.slice(8)));
     } catch {
-      throw new Error("لینک VMess معتبر نیست.");
+      throw new Error("Invalid VMess link.");
     }
     const out = {
       type: "vmess",
@@ -147,7 +156,7 @@ export function parseV2rayInput(raw) {
     if (v.net === "grpc" && v.path) params.set("serviceName", v.path);
     const transport = buildTransport(params, v.net || "tcp");
     if (transport) out.transport = transport;
-    return { outbound: out, label: "VMess" };
+    return { outbound: out, label: "VMess", remark: (v.ps || v.add || "").trim() };
   }
 
   if (line.startsWith("trojan://")) {
@@ -163,14 +172,18 @@ export function parseV2rayInput(raw) {
     if (tls) out.tls = tls;
     const transport = buildTransport(params);
     if (transport) out.transport = transport;
-    return { outbound: out, label: "Trojan" };
+    return {
+      outbound: out,
+      label: "Trojan",
+      remark: decodeRemark(u.hash) || u.hostname,
+    };
   }
 
   if (line.startsWith("ss://")) {
-    const withoutHash = line.slice(5).split("#")[0];
+    const [beforeHash, hashPart] = line.slice(5).split("#");
     let method, password, host, port;
-    if (withoutHash.includes("@")) {
-      const [userInfo, hostPort] = withoutHash.split("@");
+    if (beforeHash.includes("@")) {
+      const [userInfo, hostPort] = beforeHash.split("@");
       const decoded = userInfo.includes(":")
         ? decodeURIComponent(userInfo)
         : decodeBase64(userInfo);
@@ -182,7 +195,7 @@ export function parseV2rayInput(raw) {
       host = cleanHostPort.slice(0, lastColon).replace(/^\[|\]$/g, "");
       port = Number(cleanHostPort.slice(lastColon + 1));
     } else {
-      const decoded = decodeBase64(withoutHash.split("?")[0]);
+      const decoded = decodeBase64(beforeHash.split("?")[0]);
       const at = decoded.lastIndexOf("@");
       const cred = decoded.slice(0, at);
       const hostPort = decoded.slice(at + 1);
@@ -193,8 +206,7 @@ export function parseV2rayInput(raw) {
       host = hostPort.slice(0, lastColon).replace(/^\[|\]$/g, "");
       port = Number(hostPort.slice(lastColon + 1));
     }
-    if (!method || !host || !port)
-      throw new Error("لینک Shadowsocks معتبر نیست.");
+    if (!method || !host || !port) throw new Error("Invalid Shadowsocks link.");
     return {
       outbound: {
         type: "shadowsocks",
@@ -204,6 +216,7 @@ export function parseV2rayInput(raw) {
         password,
       },
       label: "Shadowsocks",
+      remark: decodeRemark(hashPart) || host,
     };
   }
 
@@ -229,7 +242,11 @@ export function parseV2rayInput(raw) {
         password: params.get("obfs-password") || "",
       };
     }
-    return { outbound: out, label: "Hysteria2" };
+    return {
+      outbound: out,
+      label: "Hysteria2",
+      remark: decodeRemark(u.hash) || u.hostname,
+    };
   }
 
   if (line.startsWith("tuic://")) {
@@ -255,10 +272,44 @@ export function parseV2rayInput(raw) {
           : {}),
       },
     };
-    return { outbound: out, label: "TUIC" };
+    return {
+      outbound: out,
+      label: "TUIC",
+      remark: decodeRemark(u.hash) || u.hostname,
+    };
   }
 
   throw new Error(
-    "پروتکل لینک پشتیبانی نمی‌شود. از vless، vmess، trojan، ss، hysteria2، tuic یا JSON استفاده کنید.",
+    "Unsupported protocol. Use vless, vmess, trojan, ss, hysteria2, tuic, or JSON.",
   );
+}
+
+export function parseSubscriptionBody(body) {
+  let content = String(body || "").trim();
+  if (!content) return [];
+  if (!content.includes("://") && !content.startsWith("{")) {
+    try {
+      content = decodeBase64(content);
+    } catch {
+      return [];
+    }
+  }
+  const lines = content
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#") && l.includes("://"));
+  const nodes = [];
+  for (const line of lines) {
+    try {
+      const parsed = parseV2rayInput(line);
+      nodes.push({
+        ...parsed,
+        server: parsed.outbound.server || "",
+        port: parsed.outbound.server_port || 0,
+      });
+    } catch {
+      // Skip unsupported lines cleanly
+    }
+  }
+  return nodes;
 }

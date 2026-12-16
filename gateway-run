@@ -21,6 +21,7 @@ for i in {1..30}; do
  sleep 1
 done
 ip -4 route show default dev eth0 | grep -q 'via '
+gw=$(ip -4 route show default dev eth0 | awk '{print $3; exit}')
 nft list chain inet pi_admin transit >/dev/null
 nft -f gateway.nft
 if ! ip -4 addr show wlan0 | grep -q '192.168.77.1/24'; then
@@ -60,4 +61,14 @@ ip rule add pref 10769 to 192.168.77.0/24 lookup main
 ip rule add pref 10770 from 192.168.77.0/24 fwmark 0x77 lookup main
 ip rule add pref 10771 from 192.168.77.0/24 lookup 10771
 sysctl -qw net.ipv4.ip_forward=1
-exec /usr/sbin/dnsmasq -k -C /etc/piwg/dns --server="$dns@piwg" --pid-file=/run/pi-gateway.pid
+mkdir -p /run/pi-panel
+: > /run/pi-panel/bypass.dns
+if [[ -s /var/lib/pi-panel/bypass-domains ]]; then
+ while IFS= read -r dom; do
+  [[ $dom =~ ^[a-z0-9]([a-z0-9.-]{0,118}[a-z0-9])?$ ]] || continue
+  printf 'server=/%s/%s@eth0\nnftset=/%s/4#inet#pi_gateway#direct\n' "$dom" "$gw" "$dom" >> /run/pi-panel/bypass.dns
+ done < /var/lib/pi-panel/bypass-domains
+else
+ printf 'server=/ir/%s@eth0\nnftset=/ir/4#inet#pi_gateway#direct\n' "$gw" > /run/pi-panel/bypass.dns
+fi
+exec /usr/sbin/dnsmasq -k -C /etc/piwg/dns --conf-file=/run/pi-panel/bypass.dns --server="$dns@piwg" --pid-file=/run/pi-gateway.pid

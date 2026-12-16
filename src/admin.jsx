@@ -55,6 +55,7 @@ import {
   DeveloperCredit,
 } from "./shared";
 import { parseV2rayInput } from "./v2ray";
+import { VpnPage } from "./vpn";
 import { LangProvider, LangToggle, ThemeToggle, useLang } from "./i18n";
 
 const navIcons = [
@@ -77,6 +78,12 @@ const getActions = (t) => ({
   wifi: t.actWifi,
   proxy: t.actProxy,
   dismissRequest: t.actDismissReq,
+  ping: t.actPing,
+  vpnSettings: t.actVpnSettings,
+  bypass: t.actBypass,
+  saveSub: t.actSaveSub,
+  deleteSub: t.actDeleteSub,
+  failover: t.actFailover,
 });
 
 function Login({ m }) {
@@ -582,7 +589,10 @@ function Dashboard({ m }) {
                   </span>
                   <div>
                     <small>{d.profiles[d.selected]}</small>
-                    <h2>{profile(d.selected, lang)}</h2>
+                    <h2>
+                      {d.profileNames?.[d.selected] ||
+                        profile(d.selected, lang)}
+                    </h2>
                   </div>
                   <a href="#vpn">
                     {t.manageConn} <ArrowLeft className="dirIcon" />
@@ -656,54 +666,13 @@ function Dashboard({ m }) {
           </>
         )}
         {page === "vpn" && (
-          <section className="box">
-            <div className="between">
-              <h2>
-                <ShieldCheck /> {t.vpnProfiles}
-              </h2>
-              <button className="soft" onClick={() => open("import")}>
-                <FileUp /> {t.addProfile}
-              </button>
-            </div>
-            {Object.entries(d.profiles).map(([id, proto]) => (
-              <div className="line" key={id}>
-                <div className="identity">
-                  <span className="square">
-                    <Globe2 />
-                  </span>
-                  <div>
-                    <strong>{profile(id, lang)}</strong>
-                    <small>{proto}</small>
-                  </div>
-                </div>
-                {id === d.selected && (
-                  <span className={"badge " + (connected ? "ok" : "amber")}>
-                    {connected ? t.activeBadge : t.selectedBadge}
-                  </span>
-                )}
-                <div className="tools">
-                  <button onClick={() => open("select", { id })}>
-                    {id === d.selected ? t.reconnect : t.select}
-                  </button>
-                  {!["az", "de", "tr", d.selected].includes(id) && (
-                    <button
-                      className="danger icon"
-                      aria-label={t.remove}
-                      onClick={() => open("removeProfile", { id })}
-                    >
-                      <Trash2 />
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
-            <p>{t.vpnNote}</p>
-            {d.handshake > 0 && (
-              <small>
-                {t.lastWgHandshake} {stamp(d.handshake, true, lang)}
-              </small>
-            )}
-          </section>
+          <VpnPage
+            data={d}
+            connected={connected}
+            open={open}
+            m={m}
+            note={note}
+          />
         )}
         {page === "wifi" && (
           <section className="box info">
@@ -894,6 +863,7 @@ function Editor({ op, item: r, close, m, open, note }) {
           const parsed = parseV2rayInput(v2raw);
           body.protocol = "singbox";
           body.config = JSON.stringify(parsed.outbound);
+          if (parsed.remark) body.label = parsed.remark.slice(0, 75);
         } catch (err) {
           return m.fail(err.message);
         }

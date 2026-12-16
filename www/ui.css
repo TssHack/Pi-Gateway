@@ -2050,3 +2050,217 @@ html[data-theme="light"] body.portal .renewBox .reqForm input {
 html[data-theme="light"] body.portal .renewBox .reqForm input::placeholder {
   color: var(--muted);
 }
+
+/* Advanced VPN Workspace */
+.vpnStack {
+  display: grid;
+  gap: 22px;
+}
+.badge.err {
+  color: #b4234a;
+  background: #ffe4eb;
+}
+html[data-theme="dark"] .badge.err {
+  color: #ff9eb5;
+  background: #4d1f2f;
+}
+.failoverAlert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 15px 20px;
+  border-radius: 16px;
+  background: #fff1db;
+  color: #8c4d08;
+  border: 1px solid #f7cf8e;
+}
+html[data-theme="dark"] .failoverAlert {
+  background: #422c1b;
+  color: #ffd599;
+  border-color: #6b4728;
+}
+.vpnHero {
+  min-height: 220px;
+}
+.vpnHeroBody {
+  display: grid;
+  gap: 18px;
+  position: relative;
+  z-index: 1;
+}
+.vpnHero h2 {
+  max-width: none;
+}
+.failoverToggle {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: #ffffff14;
+  border: 1px solid #ffffff24;
+  cursor: pointer;
+}
+.failoverToggle input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.switchTrack {
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: #ffffff33;
+  position: relative;
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+.switchTrack:after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.failoverToggle input:checked + .switchTrack {
+  background: #3be0c4;
+}
+.failoverToggle input:checked + .switchTrack:after {
+  transform: translateX(20px);
+}
+.failoverToggle strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #fff;
+  font-size: 15px;
+}
+.failoverToggle small {
+  color: #d7d2ff;
+  font-size: 13px;
+  margin-top: 2px;
+}
+.subGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+.subCard {
+  padding: 18px;
+  border-radius: 18px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 14px;
+}
+.subQuota {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.subDialog {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 20;
+  box-shadow: 0 24px 80px #0d0a2466;
+}
+.subPreview {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.nodeList {
+  max-height: 240px;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+  padding: 4px;
+}
+.nodeItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.nodeItem input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+}
+.nodeMeta {
+  min-width: 0;
+  flex: 1;
+}
+.nodeMeta strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bypassGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-top: 18px;
+}
+.bypassCol {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.tagInput {
+  display: flex;
+  gap: 8px;
+}
+.tagInput input {
+  flex: 1;
+}
+.tagList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--lav);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tag button {
+  min-height: 22px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+.tag button:hover {
+  background: #00000018;
+}
+@media (max-width: 760px) {
+  .bypassGrid {
+    grid-template-columns: 1fr;
+  }
+}

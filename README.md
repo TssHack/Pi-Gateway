@@ -86,7 +86,9 @@ Built and tested in production on a **Raspberry Pi 4 Model B** running 64-bit De
 | **Bilingual & Dark/Light UI** | Instant **Persian (RTL) / English (LTR)** language toggle and **Dark / Light theme** switcher across both the Admin Panel and Personal Portal. |
 | **Automatic Captive Portal** | Transparent `nftables` HTTP interception for unauthorized clients + **DHCP Option 114 (RFC 8910)** in `dnsmasq` for instant sign-in sheets on Android, iOS, macOS, and Windows. |
 | **Access Request Workflow** | Pending, blocked, expired, or quota-exhausted users can submit their name and an optional note directly from the personal portal. Admins see live request cards with one-click pre-filled approval or dismissal. |
-| **V2Ray / Xray / Sing-box** | Native share-link parser for **`vless://` (XTLS-Reality & Vision)**, **`vmess://`**, **`trojan://`**, **`ss://` (Shadowsocks)**, **`hysteria2://` / `hy2://`**, **`tuic://`**, or raw Sing-box JSON — routed cleanly over the unified `piwg` TUN interface. |
+| **V2Ray / Xray / Sing-box & Subscriptions** | Native share-link & **Subscription URL** parser for **`vless://` (XTLS-Reality & Vision)**, **`vmess://`**, **`trojan://`**, **`ss://`**, **`hysteria2://`**, **`tuic://`**, or raw Sing-box JSON — complete with subscription traffic/expiry gauges and one-click node import. |
+| **Ping, Auto-Failover & Bypass Rules** | Built-in TCP/ICMP latency tester (single, tunnel, or Ping All), **automatic fallback to Direct WAN** if the VPN tunnel drops (with automatic recovery), and custom **Bypass / Ignore Rules** for domains and IP/CIDR ranges. |
+| **Plug & Play Portability** | Automatically detects the upstream modem gateway for DNS and binds the admin panel to `0.0.0.0:8443` (always reachable at `https://192.168.77.1:8443/` or any private `eth0` IP). |
 | **WireGuard & OpenVPN** | Import `.conf` and inline `.ovpn` profiles with strict allowlist sanitization, config validation, and automatic rollback if handshake/routing fails. |
 | **Shared Proxy Mode** | Route individual devices through an upstream **SOCKS5** or **HTTP CONNECT** server via `redsocks` (sandboxed with systemd `DynamicUser` & `LoadCredential`). |
 | **Per-Device Controls** | Four routing modes (`VPN`, `Direct`, `Proxy`, `Blocked`), static DHCP reservations (`192.168.77.2`–`199`), smart MB/GB quotas with presets, independent upload/download speed limits (`Mbps`), and expiration timestamps. |
@@ -203,7 +205,7 @@ sudo bash test-portal.sh
 | Interface | Address | Description |
 | :--- | :--- | :--- |
 | **Personal Portal** | `http://192.168.77.1/` / `https://192.168.77.1/` | Auto-opens via captive portal upon Wi-Fi connection |
-| **Admin Panel** | `https://192.168.1.118:8443/` | Session-authenticated management dashboard |
+| **Admin Panel** | `https://192.168.77.1:8443/` or `https://<eth0-ip>:8443/` | Session-authenticated management dashboard (works on any upstream modem) |
 
 ---
 

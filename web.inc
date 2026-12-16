@@ -49,8 +49,29 @@ int main(int argc, char **argv) {
   need(devices);
   if (!get(db, "requests"))
     put(db, "requests", obj());
+  if (!get(db, "vpnSettings")) {
+    J vs = obj();
+    num(vs, "autoDirect", 1);
+    num(vs, "failoverActive", 0);
+    put(db, "vpnSettings", vs);
+  }
+  if (!get(db, "bypass")) {
+    J bp = obj();
+    J doms = json_object_new_array();
+    json_object_array_add(doms, json_object_new_string("ir"));
+    put(bp, "domains", doms);
+    put(bp, "ips", json_object_new_array());
+    put(db, "bypass", bp);
+  }
+  if (!get(db, "subscriptions"))
+    put(db, "subscriptions", obj());
+  if (!get(db, "profileNames"))
+    put(db, "profileNames", obj());
+  if (!get(db, "pings"))
+    put(db, "pings", obj());
   if (argc == 2 && string(argv[1]) == "init") {
     hosts();
+    writeBypassDomains();
     rules();
     save();
     return 0;
@@ -69,7 +90,8 @@ int main(int argc, char **argv) {
   signal(SIGINT, stop);
   int fd = fds[0];
   pollfd poller = {fd, POLLIN, 0};
-  I last = 0;
+  I last = 0, lastHealth = 0;
+  int failStreak = 0;
   string cache;
   I cached = 0;
   while (running) {
@@ -78,10 +100,55 @@ int main(int argc, char **argv) {
       continue;
     bool request = ready > 0;
     try {
-      if (time(nullptr) - last >= 60) {
+      I now = time(nullptr);
+      if (now - last >= 60) {
         update();
         save();
-        last = time(nullptr);
+        last = now;
+      }
+      if (!request && now - lastHealth >= 25) {
+        lastHealth = now;
+        J vs = get(db, "vpnSettings");
+        if (vs && n(vs, "autoDirect") &&
+            trim(readf("/sys/class/net/eth0/carrier")) == "1") {
+          I ms = pingActiveTunnel();
+          J pings = get(db, "pings");
+          if (pings) {
+            J p = obj();
+            num(p, "ms", ms);
+            num(p, "time", now);
+            put(pings, "_tunnel", p);
+          }
+          if (ms < 0) {
+            failStreak++;
+            if (failStreak >= 2 && !n(vs, "failoverActive")) {
+              num(vs, "failoverActive", 1);
+              rules();
+              J l = get(db, "events"), e = obj();
+              setv(e, "action", "failover direct");
+              num(e, "time", now);
+              json_object_array_add(l, e);
+              if (json_object_array_length(l) > 100)
+                json_object_array_del_idx(l, 0, 1);
+              save();
+              cached = 0;
+            }
+          } else {
+            failStreak = 0;
+            if (n(vs, "failoverActive")) {
+              num(vs, "failoverActive", 0);
+              rules();
+              J l = get(db, "events"), e = obj();
+              setv(e, "action", "failover restored");
+              num(e, "time", now);
+              json_object_array_add(l, e);
+              if (json_object_array_length(l) > 100)
+                json_object_array_del_idx(l, 0, 1);
+              save();
+              cached = 0;
+            }
+          }
+        }
       }
       if (!request)
         continue;
@@ -90,6 +157,11 @@ int main(int argc, char **argv) {
         break;
       Doc r(parse(raw));
       string op = s(r, "op");
+      if (op == "fetchSub") {
+        if (!sendmsg1(fd, fetchSubscription(s(r, "url"))))
+          break;
+        continue;
+      }
       if (op == "request") {
         string peer = s(r, "peer");
         need(v4(peer) && peer.starts_with("192.168.77.") &&
