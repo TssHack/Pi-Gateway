@@ -1,15 +1,24 @@
 <div align="center">
 
+<img src="https://cdn.simpleicons.org/raspberrypi/C51A4A" alt="Raspberry Pi" width="76" height="76" />
+
 # Pi Gateway
 
-**A lightweight, single-binary Wi-Fi gateway, captive portal, and multi-protocol VPN/Proxy router for Raspberry Pi.**
+### Single-Binary Wi-Fi Gateway, Automatic Captive Portal & Multi-Protocol VPN/Proxy Router for Raspberry Pi
 
-[![Release](https://img.shields.io/github/v/release/TssHack/Pi-Gateway?style=flat-square&color=6C4DF5)](https://github.com/TssHack/Pi-Gateway/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/TssHack/Pi-Gateway/release.yml?style=flat-square&label=build)](https://github.com/TssHack/Pi-Gateway/actions)
-[![C++20](https://img.shields.io/badge/Backend-C%2B%2B20-00599C?style=flat-square&logo=cplusplus)](panel.cpp)
-[![React 19](https://img.shields.io/badge/Frontend-React%2019-61DAFB?style=flat-square&logo=react&logoColor=000)](src/)
-[![nftables](https://img.shields.io/badge/Firewall-nftables-2E7D32?style=flat-square)](panel.cpp)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=flat-square)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/TssHack/Pi-Gateway?style=for-the-badge&logo=github&color=6C4DF5)](https://github.com/TssHack/Pi-Gateway/releases)
+[![Build](https://img.shields.io/github/actions/workflow/status/TssHack/Pi-Gateway/release.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=CI%20%2F%20Release)](https://github.com/TssHack/Pi-Gateway/actions)
+[![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-ARM64-A22846?style=for-the-badge&logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com/)
+[![C++20](https://img.shields.io/badge/C%2B%2B20-Single%20Binary-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)](panel.cpp)
+[![React 19](https://img.shields.io/badge/React%2019-Embedded%20UI-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](src/)
+[![License](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
+
+[Features](#key-features) •
+[Screenshots](#interface-showcase) •
+[Hardware](#hardware-deployment) •
+[Architecture](#security--architecture) •
+[Installation](#installation) •
+[Testing](#testing)
 
 </div>
 
@@ -17,34 +26,75 @@
 
 ## Overview
 
-**Pi Gateway** turns a Raspberry Pi into a managed Wi-Fi hotspot with per-device routing, quotas, speed limits, an automatic captive portal, and multi-protocol VPN/Proxy support.
+**Pi Gateway** transforms a Raspberry Pi into a hardened, managed Wi-Fi hotspot and multi-protocol VPN/Proxy router.
 
-The entire backend (`C++20`) and both offline Persian RTL web interfaces (`React 19`, CSS, and local `AradVF` variable font) are compiled into a **single self-contained executable (`panel`, ~965 KB on ARM64)**. No Node.js runtime, external CDN, or static web directory is required on the device.
+The entire **C++20** control daemon, TLS/HTTP server, and both offline **React 19** interfaces (Admin Panel, Personal Portal, CSS, and local `AradVF` variable font) are embedded into **one self-contained ~965 KB executable (`panel`)**. At runtime, it requires **no Node.js**, **no external web directory**, and **no internet access** for UI assets.
+
+---
+
+## Interface Showcase
+
+### Admin Panel & Personal Portal (Desktop)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Admin Dashboard</strong><br /><br />
+      <img src="docs/images/admin-dashboard.jpg" alt="Pi Gateway Admin Dashboard" width="100%" />
+    </td>
+    <td align="center" width="50%">
+      <strong>Personal Portal (Dark Mode)</strong><br /><br />
+      <img src="docs/images/portal-desktop.jpg" alt="Pi Gateway Personal Portal Desktop" width="100%" />
+    </td>
+  </tr>
+</table>
+
+### Live Mobile Experience (Captive Portal on iOS)
+
+<div align="center">
+  <img src="docs/images/portal-mobile.jpg" alt="Pi Gateway Mobile Personal Portal on iPhone" width="320" />
+  <br />
+  <sub>Real-time quota gauge, bandwidth breakdown, and usage chart on <code>192.168.77.1</code></sub>
+</div>
+
+---
+
+## Hardware Deployment
+
+Built and tested in production on a **Raspberry Pi 4 Model B** running 64-bit Debian / Raspberry Pi OS (`aarch64`) with Ethernet WAN (`eth0`) and onboard Wi-Fi AP (`wlan0`).
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Enclosed Gateway in Operation</strong><br /><br />
+      <img src="docs/images/hardware-case.jpg" alt="Raspberry Pi 4 Gateway in White Case" width="100%" />
+    </td>
+    <td align="center" width="50%">
+      <strong>Raspberry Pi 4 Model B Setup</strong><br /><br />
+      <img src="docs/images/hardware-board.jpg" alt="Raspberry Pi 4 Model B Hardware" width="100%" />
+    </td>
+  </tr>
+</table>
 
 ---
 
 ## Key Features
 
-### Captive Portal & Access Requests
-* **Automatic Captive Portal:** Unapproved, blocked, expired, or quota-exhausted Wi-Fi clients have HTTP probes intercepted by `nftables` and redirected to `http://192.168.77.1/`, paired with **DHCP Option 114 (RFC 8910)** in `dnsmasq` for instant sign-in popups on Android, iOS, macOS, and Windows.
-* **User Access Requests:** New or expired clients can submit their name and an optional note directly from the personal portal. Requests appear immediately in the Admin Panel with one-click approval (pre-filled with MAC, IP, and name) or dismissal.
-
-### Multi-Protocol VPN & Proxy Routing
-* **V2Ray / Xray / Sing-box:** Paste standard share links directly (`vless://` with **XTLS-Reality** & Vision, `vmess://`, `trojan://`, `ss://`, `hysteria2://` / `hy2://`, `tuic://`) or raw Sing-box JSON. Runs through a unified TUN interface (`piwg`) so quotas, speed limits, and split tunneling work identically across all protocols.
-* **WireGuard & OpenVPN:** Import `.conf` and inline `.ovpn` profiles with strict allowlist sanitization and automatic rollback if a tunnel fails to establish.
-* **Shared Proxy Mode:** Route selected devices over an upstream **SOCKS5** or **HTTP CONNECT** proxy via `redsocks` (sandboxed with systemd `DynamicUser` and `LoadCredential`).
-* **Split Tunneling:** Route `.ir` domains directly through `eth0` using `dnsmasq` + `nftset`.
-
-### Per-Device Control & Analytics
-* **Four Routing Modes:** `VPN Tunnel`, `Direct (WAN)`, `Shared Proxy`, or `Blocked` per device.
-* **Static DHCP Leases:** Reserve static IPs (`192.168.77.2`–`199`) bound to MAC addresses while keeping unapproved devices in an isolated temporary pool (`200`–`249`).
-* **Smart Quotas & Limits:** Automatic MB/GB formatting, quick quota presets, independent upload/download speed limits (`Mbps`), and local-time access expiration.
-* **Usage Reports:** 24-hour, 7-day, and 30-day usage charts, per-device top destination IPs (no packet payloads or URLs stored), and CSV export.
-* **Privacy-First Personal Portal:** Zero-login status page for Wi-Fi clients matched strictly by kernel ARP (`IP` + `MAC` on `wlan0`); devices can never view another client's data.
+| Category | Capabilities |
+| :--- | :--- |
+| **Single Binary** | All HTML, JS, CSS, and `AradVF.woff2` font files are compiled directly into `.rodata` via `.incbin` — deploy a single ~965 KB executable. |
+| **Automatic Captive Portal** | Transparent `nftables` HTTP interception for unauthorized clients + **DHCP Option 114 (RFC 8910)** in `dnsmasq` for instant sign-in sheets on Android, iOS, macOS, and Windows. |
+| **Access Request Workflow** | Pending, blocked, expired, or quota-exhausted users can submit their name and an optional note directly from the personal portal. Admins see live request cards with one-click pre-filled approval or dismissal. |
+| **V2Ray / Xray / Sing-box** | Native share-link parser for **`vless://` (XTLS-Reality & Vision)**, **`vmess://`**, **`trojan://`**, **`ss://` (Shadowsocks)**, **`hysteria2://` / `hy2://`**, **`tuic://`**, or raw Sing-box JSON — routed cleanly over the unified `piwg` TUN interface. |
+| **WireGuard & OpenVPN** | Import `.conf` and inline `.ovpn` profiles with strict allowlist sanitization, config validation, and automatic rollback if handshake/routing fails. |
+| **Shared Proxy Mode** | Route individual devices through an upstream **SOCKS5** or **HTTP CONNECT** server via `redsocks` (sandboxed with systemd `DynamicUser` & `LoadCredential`). |
+| **Per-Device Controls** | Four routing modes (`VPN`, `Direct`, `Proxy`, `Blocked`), static DHCP reservations (`192.168.77.2`–`199`), smart MB/GB quotas with presets, independent upload/download speed limits (`Mbps`), and expiration timestamps. |
+| **Split Tunneling & Analytics** | Automatic `.ir` domain bypass over `eth0` (`dnsmasq` + `nftset`), 24h / 7d / 30d usage charts, per-device top destination IPs (no payload or URL logging), and CSV export. |
+| **Privacy-First Portal** | Zero-login personal status page verified strictly against kernel ARP (`IP` + `MAC` on `wlan0`); clients can never inspect any other device's data. |
 
 ---
 
-## Security Architecture
+## Security & Architecture
 
 ```text
   [ Wi-Fi Clients (wlan0) ]                 [ Admin LAN (eth0) ]
@@ -65,17 +115,17 @@ The entire backend (`C++20`) and both offline Persian RTL web interfaces (`React
          └───────────────────────────────────────────────┘
 ```
 
-* **Privilege Separation:** The HTTP/TLS server drops privileges to `nobody` after binding sockets and communicates with the `root` controller over a private `AF_UNIX` socketpair.
-* **Hardened Authentication:** `PBKDF2-HMAC-SHA256` (600,000 iterations), constant-time digest comparison (`CRYPTO_memcmp`), memory cleansing (`OPENSSL_cleanse`), per-IP login rate limiting, and `__Host-pi` cookies (`Secure; HttpOnly; SameSite=Strict`).
-* **Injection Prevention:** All system commands run via `fork` + `execvp` without a shell. VPN configs pass through an allowlist sanitizer and `sing-box check` before activation.
-* **Transactional Rollback:** Failed VPN switches, Wi-Fi updates, proxy changes, or firewall updates automatically revert to the last known good state.
-* **Systemd Sandboxing:** Services use `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, `UMask=0077`, `DynamicUser`, and `LoadCredential`.
+* **Privilege Separation:** The web server binds sockets and immediately drops privileges to `nobody`; all privileged system operations run exclusively in the parent process over an `AF_UNIX` socketpair.
+* **Hardened Authentication:** `PBKDF2-HMAC-SHA256` (600,000 iterations), constant-time verification (`CRYPTO_memcmp`), memory zeroing (`OPENSSL_cleanse`), per-IP rate limiting, and `__Host-pi` cookies (`Secure; HttpOnly; SameSite=Strict`).
+* **Zero Shell Injection:** System utilities execute via `fork` + `execvp` without invoking a shell. Uploaded VPN profiles pass strict allowlist validation and `sing-box check` before activation.
+* **Transactional Rollback:** Any failure during VPN switching, Wi-Fi reconfiguration, proxy setup, or firewall reload automatically restores the previous working state.
+* **Systemd Sandboxing:** Units enforce `ProtectHome`, `PrivateTmp`, `NoNewPrivileges`, `UMask=0077`, `DynamicUser`, and `LoadCredential`.
 
 ---
 
 ## Installation
 
-### Prerequisites (Raspberry Pi OS / Debian 64-bit)
+### 1. Prerequisites (Raspberry Pi OS / Debian 64-bit)
 
 ```sh
 sudo apt-get update
@@ -84,10 +134,10 @@ sudo apt-get install --no-install-recommends \
   openvpn wireguard-tools nftables dnsmasq-base iw curl openssl
 ```
 
-Optional upstream proxy (`redsocks`) and V2Ray/Sing-box core (`linux-arm64`):
+Optional upstream proxy (`redsocks`) and V2Ray / Sing-box core (`linux-arm64`):
 
 ```sh
-# Redsocks for shared SOCKS5/HTTP proxy mode
+# Redsocks for shared SOCKS5 / HTTP CONNECT mode
 apt-get download redsocks
 dpkg-deb -x redsocks_*.deb unpack
 
@@ -98,23 +148,23 @@ tar -xzf sb.tar.gz
 sudo install -m 755 "sing-box-${VER}-linux-arm64/sing-box" /opt/pi-panel/sing-box
 ```
 
-### Build & Deploy
+### 2. Build & Install
 
-You can download a prebuilt single binary from [GitHub Releases](https://github.com/TssHack/Pi-Gateway/releases) or build from source:
+Download a prebuilt single binary from [GitHub Releases](https://github.com/TssHack/Pi-Gateway/releases) or compile directly from source:
 
 ```sh
-# 1. Build frontend bundles (only needed if modifying src/)
+# Build frontend bundles (only required after editing src/)
 npm ci
 npm run build
 
-# 2. Compile single self-contained binary (embeds all UI assets)
+# Compile the single self-contained binary (embeds all web assets)
 make
 
-# 3. Install systemd units and firewall rules
+# Install systemd services and firewall configuration
 sudo bash install.sh
 ```
 
-### Changing the Admin Password
+### 3. Update Admin Password
 
 ```bash
 sudo -v
@@ -123,7 +173,7 @@ printf '%s\n' "$pass" | sudo -n /opt/pi-panel/panel set-admin ehsan && sudo -n s
 unset pass
 ```
 
-### Verifying the Local TLS Certificate Fingerprint
+### 4. Verify Local TLS Certificate Fingerprint
 
 ```sh
 sudo openssl x509 -in /var/lib/pi-panel/cert.pem -noout -fingerprint -sha256
@@ -134,32 +184,34 @@ sudo openssl x509 -in /var/lib/pi-panel/cert.pem -noout -fingerprint -sha256
 ## Testing
 
 ```sh
-# C++ privacy boundary & config sanitizer tests
+# C++ privacy boundary & VPN config sanitizer tests
 make test
 
 # Frontend & responsive layout tests (Playwright + Chromium)
 npm test
 
-# Isolated namespace firewall & portal tests (run on Raspberry Pi)
+# Isolated mount & network namespace firewall/portal tests (on Raspberry Pi)
 sudo bash test-firewall.sh
 sudo bash test-portal.sh
 ```
 
 ---
 
-## Endpoints
+## Network Endpoints
 
-| Interface | URL | Notes |
+| Interface | Address | Description |
 | :--- | :--- | :--- |
-| **Personal Portal (Wi-Fi)** | `http://192.168.77.1/` or `https://192.168.77.1/` | Auto-opens via captive portal on connect |
-| **Admin Panel** | `https://192.168.1.118:8443/` | HTTPS with session auth |
+| **Personal Portal** | `http://192.168.77.1/` / `https://192.168.77.1/` | Auto-opens via captive portal upon Wi-Fi connection |
+| **Admin Panel** | `https://192.168.1.118:8443/` | Session-authenticated management dashboard |
 
 ---
 
-## Author
+## Author & License
 
-Developed by **Ehsan Fazli** — [@TssHack](https://github.com/TssHack)
+<div align="center">
 
-## License
+Built by **Ehsan Fazli** — [@TssHack](https://github.com/TssHack)
 
-This project is licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE).
+
+</div>
